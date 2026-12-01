@@ -1,0 +1,6 @@
+{
+  "name": "Karto Studio",
+  "description": "AI-powered e-commerce storefront builder, instant live store hosting, and merchant operations dashboard.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

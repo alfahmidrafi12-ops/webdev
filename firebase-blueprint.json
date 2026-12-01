@@ -1,0 +1,686 @@
+{
+  "entities": {
+    "MerchantProfile": {
+      "title": "MerchantProfile",
+      "description": "Business onboarding profile for a store owner.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "businessEmail": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "whatsappPhone": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 40
+        },
+        "country": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "defaultCurrency": {
+          "type": "string",
+          "enum": ["USD", "EUR", "GBP", "CAD", "AUD", "JPY", "INR", "BDT", "AED", "SGD"]
+        },
+        "primaryNiche": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "onboardingCompleted": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "ownerName",
+        "businessEmail",
+        "whatsappPhone",
+        "country",
+        "defaultCurrency",
+        "primaryNiche",
+        "onboardingCompleted",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Store": {
+      "title": "Store",
+      "description": "Generated e-commerce storefront configuration, branding, and live copy.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "slug": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "pattern": "^[a-z0-9\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "brandName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "tagline": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "logoType": {
+          "type": "string",
+          "enum": ["icon", "image"]
+        },
+        "logoIcon": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "logoUrl": {
+          "type": "string",
+          "maxLength": 300000
+        },
+        "accentColor": {
+          "type": "string",
+          "maxLength": 20,
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "stylePreset": {
+          "type": "string",
+          "enum": ["Minimal Luxe", "Cyber Tech", "Warm Organic", "Street Bold", "Pastel Boutique"]
+        },
+        "category": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "currency": {
+          "type": "string",
+          "enum": ["USD", "EUR", "GBP", "CAD", "AUD", "JPY", "INR", "BDT", "AED", "SGD"]
+        },
+        "features": {
+          "type": "object"
+        },
+        "whatsappNumber": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "heroTitle": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 140
+        },
+        "heroSubtitle": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 320
+        },
+        "heroCta": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 50
+        },
+        "heroImage": {
+          "type": "string",
+          "maxLength": 300000
+        },
+        "brandStoryHeadline": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 140
+        },
+        "brandStoryBody": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 1200
+        },
+        "announcementText": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "categories": {
+          "type": "array"
+        },
+        "customDomain": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "published": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "slug",
+        "ownerId",
+        "brandName",
+        "tagline",
+        "logoType",
+        "logoIcon",
+        "logoUrl",
+        "accentColor",
+        "stylePreset",
+        "category",
+        "currency",
+        "features",
+        "whatsappNumber",
+        "heroTitle",
+        "heroSubtitle",
+        "heroCta",
+        "heroImage",
+        "brandStoryHeadline",
+        "brandStoryBody",
+        "announcementText",
+        "categories",
+        "customDomain",
+        "published",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Catalog item belonging to a storefront.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "storeId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1200
+        },
+        "imageUrl": {
+          "type": "string",
+          "maxLength": 300000
+        },
+        "price": {
+          "type": "number"
+        },
+        "compareAtPrice": {
+          "type": "number"
+        },
+        "stock": {
+          "type": "integer"
+        },
+        "sku": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "category": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "variants": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "featured": {
+          "type": "boolean"
+        },
+        "badgeText": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "storeId",
+        "ownerId",
+        "name",
+        "description",
+        "imageUrl",
+        "price",
+        "compareAtPrice",
+        "stock",
+        "sku",
+        "category",
+        "active",
+        "featured",
+        "badgeText",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Customer order submitted from a live storefront.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "orderNumber": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 30
+        },
+        "storeId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "customerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "customerEmail": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "customerPhone": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 40
+        },
+        "shippingAddress": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 400
+        },
+        "city": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "postalCode": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 30
+        },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["Card", "Cash on Delivery", "Express Checkout"]
+        },
+        "items": {
+          "type": "array"
+        },
+        "subtotal": {
+          "type": "number"
+        },
+        "discountAmount": {
+          "type": "number"
+        },
+        "promoCode": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "shippingFee": {
+          "type": "number"
+        },
+        "total": {
+          "type": "number"
+        },
+        "currency": {
+          "type": "string",
+          "maxLength": 10
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Pending", "Processing", "Shipped", "Delivered", "Cancelled"]
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "orderNumber",
+        "storeId",
+        "ownerId",
+        "customerName",
+        "customerEmail",
+        "customerPhone",
+        "shippingAddress",
+        "city",
+        "postalCode",
+        "paymentMethod",
+        "items",
+        "subtotal",
+        "shippingFee",
+        "total",
+        "currency",
+        "status",
+        "notes",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Coupon": {
+      "title": "Coupon",
+      "description": "Promo code created by store owner for checkout discounts.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 30,
+          "pattern": "^[A-Z0-9_\\-]+$"
+        },
+        "storeId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "code": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 30
+        },
+        "discountType": {
+          "type": "string",
+          "enum": ["percent", "fixed"]
+        },
+        "discountValue": {
+          "type": "number"
+        },
+        "minOrderAmount": {
+          "type": "number"
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "storeId",
+        "ownerId",
+        "code",
+        "discountType",
+        "discountValue",
+        "minOrderAmount",
+        "active",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Review": {
+      "title": "Review",
+      "description": "Customer rating and product review on a published storefront.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "storeId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "productId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "rating": {
+          "type": "integer"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "comment": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 600
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "storeId",
+        "productId",
+        "authorName",
+        "rating",
+        "title",
+        "comment",
+        "createdAt"
+      ]
+    },
+    "Subscriber": {
+      "title": "Subscriber",
+      "description": "Newsletter subscriber email for a storefront.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "storeId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "storeId",
+        "ownerId",
+        "email",
+        "createdAt"
+      ]
+    },
+    "OrderStatusRecord": {
+      "title": "OrderStatusRecord",
+      "description": "Public zero-PII order status lookup keyed by orderNumber.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 30
+        },
+        "orderNumber": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 30
+        },
+        "storeId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Pending", "Processing", "Shipped", "Delivered", "Cancelled"]
+        },
+        "itemCount": {
+          "type": "integer"
+        },
+        "total": {
+          "type": "number"
+        },
+        "currency": {
+          "type": "string",
+          "maxLength": 10
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "orderNumber",
+        "storeId",
+        "ownerId",
+        "status",
+        "itemCount",
+        "total",
+        "currency",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/merchants/{userId}": {
+      "schema": { "$ref": "#/entities/MerchantProfile" },
+      "description": "Private onboarding and business profile for a merchant user."
+    },
+    "/stores/{storeId}": {
+      "schema": { "$ref": "#/entities/Store" },
+      "description": "Publicly routable storefront configuration keyed by brand slug."
+    },
+    "/stores/{storeId}/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Products belonging to a specific storefront."
+    },
+    "/stores/{storeId}/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Customer orders placed on a specific storefront."
+    },
+    "/stores/{storeId}/coupons/{couponId}": {
+      "schema": { "$ref": "#/entities/Coupon" },
+      "description": "Promotional discount codes belonging to a storefront."
+    },
+    "/stores/{storeId}/reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/Review" },
+      "description": "Public product reviews on a storefront."
+    },
+    "/stores/{storeId}/subscribers/{subscriberId}": {
+      "schema": { "$ref": "#/entities/Subscriber" },
+      "description": "Private newsletter subscriber list for a store owner."
+    },
+    "/stores/{storeId}/orderStatus/{orderNumber}": {
+      "schema": { "$ref": "#/entities/OrderStatusRecord" },
+      "description": "Zero-PII public order tracking status keyed by order number."
+    }
+  }
+}

@@ -1,0 +1,980 @@
+import { useMemo, useState } from 'react';
+import { motion } from 'motion/react';
+import {
+  Check,
+  Copy,
+  ExternalLink,
+  Globe,
+  Heart,
+  LayoutDashboard,
+  Loader2,
+  Monitor,
+  Plus,
+  Rocket,
+  Search,
+  Share2,
+  Smartphone,
+  Sparkles,
+  Store,
+  Upload,
+} from 'lucide-react';
+import {
+  CurrencyCode,
+  GeneratedStorePayload,
+  MerchantProfile,
+  StoreData,
+  StoreFeatures,
+  StylePreset,
+} from '../types/commerce';
+import {
+  ACCENT_SWATCHES,
+  BRAND_STARTER_TEMPLATES,
+  compressImageFileToDataUrl,
+  CURRENCY_OPTIONS,
+  formatMoney,
+  getContrastTextColor,
+  LOGO_ICON_OPTIONS,
+  slugifyBrand,
+  STYLE_PRESETS,
+} from '../lib/storePresets';
+import { createStoreWithProducts, updateStoreDetails } from '../lib/firestoreService';
+import { formatAppError } from '../lib/firebase';
+import { BrandMark } from './BrandMark';
+import { getStorePublicUrl, ShareDomainModal } from './ShareDomainModal';
+
+interface BuilderStudioProps {
+  mode: 'studio' | 'stores';
+  merchant: MerchantProfile;
+  stores: StoreData[];
+  onSwitchToStudio: () => void;
+  onOpenStorefront: (slug: string) => void;
+  onOpenAdmin: (storeId: string) => void;
+}
+
+export function BuilderStudio({
+  mode,
+  merchant,
+  stores,
+  onSwitchToStudio,
+  onOpenStorefront,
+  onOpenAdmin,
+}: BuilderStudioProps) {
+  const [brandName, setBrandName] = useState('');
+  const [tagline, setTagline] = useState('');
+  const [logoType, setLogoType] = useState<'icon' | 'image'>('icon');
+  const [logoIcon, setLogoIcon] = useState<string>('ShoppingBag');
+  const [logoUrl, setLogoUrl] = useState<string>('');
+  const [accentColor, setAccentColor] = useState<string>('#18181B');
+  const [stylePreset, setStylePreset] = useState<StylePreset>('Minimal Luxe');
+  const [category, setCategory] = useState(merchant.primaryNiche || 'Home Goods & Ceramics');
+  const [currency, setCurrency] = useState<CurrencyCode>(merchant.defaultCurrency || 'USD');
+  const [features, setFeatures] = useState<StoreFeatures>({
+    freeShippingBar: true,
+    flashSaleBanner: false,
+    expressCheckout: true,
+    whatsappSupport: true,
+  });
+
+  const [storeSearch, setStoreSearch] = useState('');
+  const [previewDevice, setPreviewDevice] = useState<'desktop' | 'mobile'>('desktop');
+  const [simBagCount, setSimBagCount] = useState(0);
+  const [simSaved, setSimSaved] = useState<Record<string, boolean>>({});
+  const [generating, setGenerating] = useState(false);
+  const [generationStep, setGenerationStep] = useState('');
+  const [errorMsg, setErrorMsg] = useState('');
+  const [newlyCreatedStore, setNewlyCreatedStore] = useState<StoreData | null>(null);
+  const [domainModalStore, setDomainModalStore] = useState<StoreData | null>(null);
+  const [domainModalPublished, setDomainModalPublished] = useState(false);
+  const [publishingId, setPublishingId] = useState<string | null>(null);
+  const [copiedSlug, setCopiedSlug] = useState<string | null>(null);
+
+  const handleStyleChange = (preset: StylePreset) => {
+    setStylePreset(preset);
+    setAccentColor(STYLE_PRESETS[preset].defaultAccent);
+  };
+
+  const applyStarterTemplate = (tpl: (typeof BRAND_STARTER_TEMPLATES)[number]) => {
+    setBrandName(tpl.brandName);
+    setTagline(tpl.tagline);
+    setCategory(tpl.category);
+    setStylePreset(tpl.stylePreset);
+    setAccentColor(STYLE_PRESETS[tpl.stylePreset].defaultAccent);
+    setLogoType('icon');
+    setLogoIcon(tpl.logoIcon);
+  };
+
+  const handleLogoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setErrorMsg('');
+    try {
+      const compressed = await compressImageFileToDataUrl(file, 160000);
+      setLogoUrl(compressed);
+      setLogoType('image');
+    } catch (err) {
+      setErrorMsg(formatAppError(err, 'Could not process logo image.'));
+    }
+  };
+
+  const handleGenerateSite = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg('');
+
+    if (!brandName.trim() || !tagline.trim() || category.trim().length < 2) {
+      setErrorMsg('Please provide a Brand Name, Tagline, and Store Category (at least 2 characters).');
+      return;
+    }
+
+    setGenerating(true);
+    setGenerationStep('Composing brand copy, variants & catalog...');
+
+    try {
+      const response = await fetch('/api/generate-store', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          brandName: brandName.trim(),
+          tagline: tagline.trim(),
+          stylePreset,
+          category: category.trim(),
+          currency,
+          features,
+        }),
+      });
+
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data.error || 'Storefront generation failed.');
+      }
+
+      const generated = data as GeneratedStorePayload;
+      setGenerationStep('Publishing live storefront & starter promo code...');
+
+      const created = await createStoreWithProducts({
+        ownerId: merchant.uid,
+        brandName: brandName.trim(),
+        tagline: tagline.trim(),
+        logoType,
+        logoIcon,
+        logoUrl,
+        accentColor,
+        stylePreset,
+        category: category.trim(),
+        currency,
+        features,
+        whatsappNumber: merchant.whatsappPhone,
+        heroTitle: generated.heroTitle,
+        heroSubtitle: generated.heroSubtitle,
+        heroCta: generated.heroCta,
+        heroImage: generated.heroImage,
+        brandStoryHeadline: generated.brandStoryHeadline,
+        brandStoryBody: generated.brandStoryBody,
+        announcementText: generated.announcementText,
+        categories: generated.categories,
+        products: generated.products,
+      });
+
+      setNewlyCreatedStore(created);
+      setDomainModalStore(created);
+      setDomainModalPublished(true);
+    } catch (err) {
+      setErrorMsg(formatAppError(err, 'Something went wrong while generating your store.'));
+    } finally {
+      setGenerating(false);
+      setGenerationStep('');
+    }
+  };
+
+  const handlePublishStore = async (store: StoreData) => {
+    setPublishingId(store.id);
+    try {
+      if (!store.published) {
+        await updateStoreDetails(store.id, { published: true });
+      }
+      setDomainModalStore({ ...store, published: true });
+      setDomainModalPublished(true);
+    } catch (err) {
+      setErrorMsg(formatAppError(err, 'Could not publish store.'));
+    } finally {
+      setPublishingId(null);
+    }
+  };
+
+  const handleCopyUrl = async (slug: string) => {
+    const url = getStorePublicUrl(slug);
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopiedSlug(slug);
+      setTimeout(() => setCopiedSlug(null), 2000);
+    } catch {
+      setErrorMsg('Clipboard access denied.');
+    }
+  };
+
+  const filteredStores = useMemo(() => {
+    const q = storeSearch.trim().toLowerCase();
+    return stores.filter(
+      (s) =>
+        !q ||
+        s.brandName.toLowerCase().includes(q) ||
+        s.category.toLowerCase().includes(q) ||
+        s.stylePreset.toLowerCase().includes(q)
+    );
+  }, [stores, storeSearch]);
+
+  const liveCount = stores.filter((s) => s.published).length;
+  const previewTheme = STYLE_PRESETS[stylePreset];
+  const previewBrand = brandName.trim() || 'Atelier Noor';
+  const previewTagline = tagline.trim() || 'Architectural objects for calm living';
+  const previewSlug = slugifyBrand(previewBrand);
+  const previewBtnText = getContrastTextColor(accentColor);
+
+  return (
+    <div className="p-4 sm:p-6 max-w-7xl mx-auto space-y-6">
+      {newlyCreatedStore && (
+        <motion.div
+          initial={{ opacity: 0, y: -8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.2 }}
+          className="bg-[#0D1016] text-white border border-white/10 rounded-2xl p-5 sm:p-6 shadow-md"
+        >
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 text-xs font-medium text-emerald-400 mb-1">
+                <Check className="w-4 h-4" />
+                <span>Storefront Published Live · Code WELCOME10 Active</span>
+              </div>
+              <h2 className="text-lg font-semibold text-white truncate">
+                {newlyCreatedStore.brandName} is ready for shoppers
+              </h2>
+              <p className="text-xs text-slate-400 mt-0.5 font-mono-tabular truncate">
+                {getStorePublicUrl(newlyCreatedStore.slug)}
+              </p>
+              {typeof window !== 'undefined' && window.location.origin.includes('://ais-dev-') && (
+                <p className="text-[11px] text-amber-300/90 mt-1">
+                  Click <strong>Open Store</strong> to test right now. External public URLs (<span className="font-mono-tabular">ais-pre-</span>) activate after clicking <strong>Share / Deploy</strong> in AI Studio&apos;s top bar.
+                </p>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => handleCopyUrl(newlyCreatedStore.slug)}
+                className="min-h-[40px] inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-200 bg-white/10 border border-white/10 rounded-xl hover:bg-white/15 cursor-pointer"
+              >
+                {copiedSlug === newlyCreatedStore.slug ? (
+                  <>
+                    <Check className="w-3.5 h-3.5 text-emerald-400" />
+                    <span>Copied</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-3.5 h-3.5" />
+                    <span>Copy Link</span>
+                  </>
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setDomainModalStore(newlyCreatedStore);
+                  setDomainModalPublished(true);
+                }}
+                className="min-h-[40px] inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-200 bg-white/10 border border-white/10 rounded-xl hover:bg-white/15 cursor-pointer"
+              >
+                <Globe className="w-3.5 h-3.5" />
+                <span>Share & DNS</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onOpenAdmin(newlyCreatedStore.id)}
+                className="min-h-[40px] inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-200 bg-white/10 border border-white/10 rounded-xl hover:bg-white/15 cursor-pointer"
+              >
+                <LayoutDashboard className="w-3.5 h-3.5" />
+                <span>Manage Store</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onOpenStorefront(newlyCreatedStore.slug)}
+                className="min-h-[40px] inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-[#0D1016] bg-white rounded-xl hover:bg-slate-100 cursor-pointer"
+              >
+                <span>Open Store</span>
+                <ExternalLink className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        </motion.div>
+      )}
+
+      {mode === 'stores' ? (
+        <section className="space-y-5">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div>
+              <h2 className="text-xl font-semibold text-[#121417] tracking-tight">
+                Your Storefronts
+              </h2>
+              <p className="text-xs text-[#64686E] mt-0.5 font-mono-tabular">
+                {stores.length} total · {liveCount} live · {stores.length - liveCount} paused
+              </p>
+            </div>
+
+            <div className="flex items-center gap-2.5">
+              {stores.length > 0 && (
+                <div className="relative w-full sm:w-64">
+                  <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={storeSearch}
+                    onChange={(e) => setStoreSearch(e.target.value)}
+                    placeholder="Filter stores..."
+                    className="w-full min-h-[42px] pl-10 pr-3.5 py-2 text-xs bg-white border border-[#E4E2DC] rounded-xl focus:outline-none"
+                  />
+                </div>
+              )}
+              <button
+                type="button"
+                onClick={onSwitchToStudio}
+                className="min-h-[42px] inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#0D1016] rounded-xl hover:bg-[#1C222E] cursor-pointer shrink-0"
+              >
+                <Sparkles className="w-4 h-4" />
+                <span>New Storefront</span>
+              </button>
+            </div>
+          </div>
+
+          {stores.length === 0 ? (
+            <div className="bg-white border border-[#E4E2DC] rounded-2xl p-12 text-center">
+              <Store className="w-10 h-10 text-slate-300 mx-auto mb-3" />
+              <h3 className="text-base font-semibold text-[#121417] mb-1">
+                No storefronts yet
+              </h3>
+              <p className="text-xs text-[#64686E] max-w-sm mx-auto mb-5">
+                Create your first storefront in Builder Studio to publish a live e-commerce link.
+              </p>
+              <button
+                type="button"
+                onClick={onSwitchToStudio}
+                className="min-h-[44px] px-5 py-2.5 text-xs font-semibold text-white bg-[#0D1016] rounded-xl cursor-pointer"
+              >
+                Open Builder Studio
+              </button>
+            </div>
+          ) : filteredStores.length === 0 ? (
+            <div className="bg-white border border-[#E4E2DC] rounded-2xl p-10 text-center text-xs text-[#64686E]">
+              No stores match &ldquo;{storeSearch}&rdquo;.
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+              {filteredStores.map((store) => (
+                <article
+                  key={store.id}
+                  className="group bg-white border border-[#E4E2DC] rounded-2xl overflow-hidden flex flex-col transition-transform duration-200 hover:-translate-y-0.5 shadow-xs"
+                >
+                  <div className="h-40 bg-slate-100 relative overflow-hidden">
+                    <img
+                      src={store.heroImage}
+                      alt={store.brandName}
+                      referrerPolicy="no-referrer"
+                      className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent" />
+                    <div className="absolute bottom-3.5 left-4 right-4 flex items-center justify-between gap-2 text-white">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <BrandMark
+                          logoType={store.logoType}
+                          logoIcon={store.logoIcon}
+                          logoUrl={store.logoUrl}
+                          accentColor={store.accentColor}
+                          brandName={store.brandName}
+                          size="sm"
+                        />
+                        <span className="font-semibold text-sm truncate">
+                          {store.brandName}
+                        </span>
+                      </div>
+                      <span className="text-[11px] font-medium text-white/90 shrink-0">
+                        {store.published ? 'Live' : 'Draft'}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="p-5 flex-1 flex flex-col justify-between gap-4">
+                    <div>
+                      <p className="text-xs text-[#64686E] mb-1">
+                        {store.stylePreset} · {store.category} · {store.currency}
+                      </p>
+                      <p className="text-sm text-[#121417] line-clamp-2 leading-snug">
+                        {store.tagline}
+                      </p>
+                      <p className="text-xs font-mono-tabular text-[#7B7F86] mt-2 truncate">
+                        /store/{store.slug}
+                      </p>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2 pt-3 border-t border-[#F0EEE9]">
+                      <button
+                        type="button"
+                        onClick={() => onOpenAdmin(store.id)}
+                        className="min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-[#121417] bg-[#F6F5F1] rounded-xl hover:bg-[#ECEAE4] cursor-pointer"
+                      >
+                        <LayoutDashboard className="w-3.5 h-3.5" />
+                        <span>Admin</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onOpenStorefront(store.slug)}
+                        className="min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-white bg-[#0D1016] rounded-xl hover:bg-[#1C222E] cursor-pointer"
+                      >
+                        <span>Open Store</span>
+                        <ExternalLink className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={publishingId === store.id}
+                        onClick={() => handlePublishStore(store)}
+                        className="min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-xl hover:bg-emerald-100 cursor-pointer"
+                      >
+                        <Rocket className="w-3.5 h-3.5" />
+                        <span>{store.published ? 'Publish / Link' : 'Publish Live'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDomainModalStore(store);
+                          setDomainModalPublished(false);
+                        }}
+                        className="min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-[#52565C] border border-[#E4E2DC] rounded-xl hover:bg-[#FAF9F6] cursor-pointer"
+                      >
+                        <Share2 className="w-3.5 h-3.5" />
+                        <span>Share / DNS</span>
+                      </button>
+                    </div>
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
+        </section>
+      ) : (
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+          {/* Left: Tactile Studio Inspector Form */}
+          <form
+            onSubmit={handleGenerateSite}
+            className="xl:col-span-7 bg-white border border-[#E4E2DC] rounded-2xl p-5 sm:p-7 space-y-6 shadow-xs"
+          >
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h2 className="text-lg sm:text-xl font-semibold text-[#121417] tracking-tight">
+                  Create a Flagship Storefront
+                </h2>
+                <p className="text-xs text-[#64686E] mt-0.5">
+                  Start from a curated brand blueprint or enter your own identity.
+                </p>
+              </div>
+              <span className="text-xs font-mono-tabular text-[#7B7F86] shrink-0">
+                8 items + promo
+              </span>
+            </div>
+
+            {/* Quick Brand Starters */}
+            <div>
+              <p className="text-xs font-medium text-[#64686E] mb-2">Quick-Start Brand Kits</p>
+              <div className="flex flex-wrap gap-1.5">
+                {BRAND_STARTER_TEMPLATES.map((tpl) => {
+                  const active = brandName === tpl.brandName && stylePreset === tpl.stylePreset;
+                  return (
+                    <button
+                      key={tpl.label}
+                      type="button"
+                      onClick={() => applyStarterTemplate(tpl)}
+                      className={`min-h-[34px] px-3 py-1.5 text-xs font-medium rounded-xl border transition-colors whitespace-nowrap cursor-pointer ${
+                        active
+                          ? 'bg-[#0D1016] text-white border-[#0D1016]'
+                          : 'bg-[#FAF9F6] text-[#52565C] border-[#E4E2DC] hover:border-slate-300 hover:text-[#121417]'
+                      }`}
+                    >
+                      {tpl.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1.5">
+                  Brand Name
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={brandName}
+                  onChange={(e) => setBrandName(e.target.value)}
+                  placeholder="Atelier Noor"
+                  maxLength={80}
+                  className="w-full min-h-[44px] px-3.5 py-2 text-sm border border-[#E4E2DC] rounded-xl bg-[#FAF9F6] focus:bg-white transition-colors"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1.5">
+                  Store Category
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={category}
+                  onChange={(e) => setCategory(e.target.value)}
+                  placeholder="Ceramic Homeware & Objects"
+                  maxLength={80}
+                  className="w-full min-h-[44px] px-3.5 py-2 text-sm border border-[#E4E2DC] rounded-xl bg-[#FAF9F6] focus:bg-white transition-colors"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1.5">
+                Brand Tagline
+              </label>
+              <input
+                type="text"
+                required
+                value={tagline}
+                onChange={(e) => setTagline(e.target.value)}
+                placeholder="Sculptural stoneware and brass objects crafted for daily rituals"
+                maxLength={160}
+                className="w-full min-h-[44px] px-3.5 py-2 text-sm border border-[#E4E2DC] rounded-xl bg-[#FAF9F6] focus:bg-white transition-colors"
+              />
+            </div>
+
+            {/* Brand Logo & Accent */}
+            <div className="border-t border-[#F0EEE9] pt-5 space-y-3.5">
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-medium text-slate-700">
+                  Brand Mark & Accent Color
+                </label>
+                <div className="inline-flex p-0.5 bg-[#F2F0EA] rounded-xl text-xs">
+                  <button
+                    type="button"
+                    onClick={() => setLogoType('icon')}
+                    className={`px-3 py-1.5 rounded-lg font-medium transition-colors cursor-pointer ${
+                      logoType === 'icon'
+                        ? 'bg-white text-[#121417] shadow-xs'
+                        : 'text-slate-600 hover:text-[#121417]'
+                    }`}
+                  >
+                    Icon
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setLogoType('image')}
+                    className={`px-3 py-1.5 rounded-lg font-medium transition-colors cursor-pointer ${
+                      logoType === 'image'
+                        ? 'bg-white text-[#121417] shadow-xs'
+                        : 'text-slate-600 hover:text-[#121417]'
+                    }`}
+                  >
+                    Upload
+                  </button>
+                </div>
+              </div>
+
+              {logoType === 'icon' ? (
+                <div className="grid grid-cols-5 sm:grid-cols-10 gap-2">
+                  {LOGO_ICON_OPTIONS.map((iconName) => (
+                    <button
+                      key={iconName}
+                      type="button"
+                      onClick={() => setLogoIcon(iconName)}
+                      className={`min-h-[44px] rounded-xl border flex items-center justify-center transition-all cursor-pointer ${
+                        logoIcon === iconName
+                          ? 'border-[#0D1016] ring-2 ring-[#0D1016]/15 bg-[#FAF9F6]'
+                          : 'border-[#E4E2DC] hover:border-slate-300'
+                      }`}
+                      title={iconName}
+                    >
+                      <BrandMark
+                        logoType="icon"
+                        logoIcon={iconName}
+                        logoUrl=""
+                        accentColor={accentColor}
+                        brandName={previewBrand}
+                        size="sm"
+                      />
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <div className="flex items-center gap-4">
+                  <BrandMark
+                    logoType={logoUrl ? 'image' : 'icon'}
+                    logoIcon={logoIcon}
+                    logoUrl={logoUrl}
+                    accentColor={accentColor}
+                    brandName={previewBrand}
+                    size="lg"
+                  />
+                  <label className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 text-xs font-medium text-slate-700 bg-[#FAF9F6] border border-[#E4E2DC] rounded-xl hover:bg-slate-100 cursor-pointer">
+                    <Upload className="w-4 h-4" />
+                    <span>Choose Logo Image</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={handleLogoUpload}
+                      className="sr-only"
+                    />
+                  </label>
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                <span className="text-xs text-[#64686E] mr-1">Accent:</span>
+                {ACCENT_SWATCHES.map((hex) => (
+                  <button
+                    key={hex}
+                    type="button"
+                    onClick={() => setAccentColor(hex)}
+                    aria-label={`Select color ${hex}`}
+                    className={`w-8 h-8 rounded-full border-2 transition-transform cursor-pointer ${
+                      accentColor.toLowerCase() === hex.toLowerCase()
+                        ? 'border-[#0D1016] scale-110'
+                        : 'border-white shadow-sm'
+                    }`}
+                    style={{ backgroundColor: hex }}
+                  />
+                ))}
+                <input
+                  type="color"
+                  value={accentColor}
+                  onChange={(e) => setAccentColor(e.target.value)}
+                  aria-label="Custom accent color"
+                  className="w-8 h-8 rounded-lg border border-[#E4E2DC] cursor-pointer p-0.5 bg-white"
+                />
+              </div>
+            </div>
+
+            {/* Tactile Design Style Specimen Cards */}
+            <div className="border-t border-[#F0EEE9] pt-5">
+              <label className="block text-xs font-medium text-slate-700 mb-3">
+                Design Style System
+              </label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {(Object.keys(STYLE_PRESETS) as StylePreset[]).map((presetKey) => {
+                  const cfg = STYLE_PRESETS[presetKey];
+                  const selected = stylePreset === presetKey;
+                  return (
+                    <button
+                      key={presetKey}
+                      type="button"
+                      onClick={() => handleStyleChange(presetKey)}
+                      className={`text-left p-3 rounded-xl border transition-all cursor-pointer flex items-center gap-3.5 ${
+                        selected
+                          ? 'border-[#0D1016] ring-2 ring-[#0D1016]/12 bg-[#FAF9F6]'
+                          : 'border-[#E4E2DC] hover:border-slate-300 bg-white'
+                      }`}
+                    >
+                      <div
+                        className={`w-14 h-12 shrink-0 border ${cfg.border} ${cfg.pageBg} ${cfg.textPrimary} ${cfg.radiusCard} flex flex-col items-center justify-between p-1.5 overflow-hidden`}
+                      >
+                        <span className={`text-sm font-semibold leading-none mt-0.5 ${cfg.headingClass}`}>
+                          Aa
+                        </span>
+                        <span
+                          className="w-full h-1.5 rounded-full"
+                          style={{ backgroundColor: cfg.defaultAccent }}
+                        />
+                      </div>
+                      <div className="min-w-0">
+                        <span className={`text-sm font-semibold text-[#121417] block ${cfg.headingClass}`}>
+                          {cfg.label}
+                        </span>
+                        <p className="text-[11px] text-[#64686E] leading-snug mt-0.5 line-clamp-2">
+                          {cfg.subtitle}
+                        </p>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Currency & Tactile Feature Switches */}
+            <div className="border-t border-[#F0EEE9] pt-5 grid grid-cols-1 sm:grid-cols-2 gap-6">
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1.5">
+                  Store Currency
+                </label>
+                <select
+                  value={currency}
+                  onChange={(e) => setCurrency(e.target.value as CurrencyCode)}
+                  className="w-full min-h-[44px] px-3.5 py-2 text-sm border border-[#E4E2DC] rounded-xl bg-[#FAF9F6] focus:bg-white"
+                >
+                  {CURRENCY_OPTIONS.map((curr) => (
+                    <option key={curr.code} value={curr.code}>
+                      {curr.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-2">
+                  Storefront Modules
+                </label>
+                <div className="space-y-2.5 text-xs text-slate-700">
+                  {(
+                    [
+                      ['freeShippingBar', 'Free Shipping Bar'],
+                      ['flashSaleBanner', 'Flash Sale Banner'],
+                      ['expressCheckout', 'Express Checkout'],
+                      ['whatsappSupport', 'WhatsApp Support'],
+                    ] as const
+                  ).map(([key, label]) => {
+                    const on = features[key];
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        role="switch"
+                        aria-checked={on}
+                        onClick={() =>
+                          setFeatures((prev) => ({ ...prev, [key]: !prev[key] }))
+                        }
+                        className="w-full flex items-center justify-between py-1 cursor-pointer text-left"
+                      >
+                        <span className="font-medium text-[#121417]">{label}</span>
+                        <span
+                          className={`w-9 h-5 rounded-full p-0.5 transition-colors flex items-center ${
+                            on ? 'bg-[#0D1016] justify-end' : 'bg-slate-300 justify-start'
+                          }`}
+                        >
+                          <span className="w-4 h-4 rounded-full bg-white shadow-xs" />
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+
+            {errorMsg && (
+              <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700">
+                {errorMsg}
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={generating}
+              className="w-full min-h-[50px] inline-flex items-center justify-center gap-2.5 px-6 py-3.5 text-sm font-semibold text-white bg-[#0D1016] rounded-xl hover:bg-[#1C222E] active:scale-[0.99] disabled:opacity-70 transition-all cursor-pointer shadow-sm"
+            >
+              {generating ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>{generationStep || 'Generating storefront...'}</span>
+                </>
+              ) : (
+                <>
+                  <Sparkles className="w-4 h-4" />
+                  <span>Generate & Publish E-Commerce Site</span>
+                </>
+              )}
+            </button>
+          </form>
+
+          {/* Right: Obsidian Hardware & Browser Simulator */}
+          <aside className="xl:col-span-5 xl:sticky xl:top-4 space-y-4">
+            <div className="bg-[#0D1016] border border-white/10 rounded-2xl overflow-hidden shadow-xl">
+              <div className="px-4 py-3 border-b border-white/10 flex items-center justify-between">
+                <div className="min-w-0">
+                  <span className="text-xs font-semibold text-white block truncate">
+                    Live Canvas · {stylePreset}
+                  </span>
+                  <span className="text-[11px] font-mono-tabular text-slate-400 truncate block">
+                    /store/{previewSlug}
+                  </span>
+                </div>
+                <div className="inline-flex p-0.5 bg-white/10 rounded-lg shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setPreviewDevice('desktop')}
+                    className={`p-1.5 rounded-md transition-colors cursor-pointer ${
+                      previewDevice === 'desktop'
+                        ? 'bg-white text-[#0D1016]'
+                        : 'text-slate-400 hover:text-white'
+                    }`}
+                    aria-label="Desktop preview"
+                  >
+                    <Monitor className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewDevice('mobile')}
+                    className={`p-1.5 rounded-md transition-colors cursor-pointer ${
+                      previewDevice === 'mobile'
+                        ? 'bg-white text-[#0D1016]'
+                        : 'text-slate-400 hover:text-white'
+                    }`}
+                    aria-label="Mobile preview"
+                  >
+                    <Smartphone className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+
+              <div className="p-4 studio-grid-dark flex justify-center">
+                <div
+                  className={`${
+                    previewDevice === 'mobile'
+                      ? 'w-[292px] rounded-[28px] border-[6px] border-[#262C38] shadow-2xl'
+                      : 'w-full rounded-xl border border-white/15 shadow-2xl'
+                  } overflow-hidden transition-all duration-200 ${previewTheme.pageBg} ${previewTheme.textPrimary}`}
+                >
+                  {previewDevice === 'mobile' && (
+                    <div className="bg-[#1B202B] py-1.5 flex justify-center">
+                      <span className="w-16 h-1.5 rounded-full bg-white/20" />
+                    </div>
+                  )}
+
+                  {(features.freeShippingBar || features.flashSaleBanner) && (
+                    <div
+                      className="px-3 py-1 text-[10px] text-center font-medium truncate"
+                      style={{ backgroundColor: accentColor, color: previewBtnText }}
+                    >
+                      {features.flashSaleBanner
+                        ? 'Code WELCOME10 for 10% Off · Limited Release'
+                        : `Complimentary shipping over ${formatMoney(75, currency)} · Code WELCOME10`}
+                    </div>
+                  )}
+
+                  <div className={`px-4 py-3 border-b ${previewTheme.border} flex items-center justify-between`}>
+                    <div className="flex items-center gap-2 min-w-0">
+                      <BrandMark
+                        logoType={logoType}
+                        logoIcon={logoIcon}
+                        logoUrl={logoUrl}
+                        accentColor={accentColor}
+                        brandName={previewBrand}
+                        size="sm"
+                      />
+                      <span className={`text-xs font-semibold truncate ${previewTheme.headingClass}`}>
+                        {previewBrand}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setSimBagCount(0)}
+                      title="Click to reset simulated bag"
+                      className={`text-[11px] font-mono-tabular ${previewTheme.textMuted} shrink-0 cursor-pointer`}
+                    >
+                      Bag ({simBagCount})
+                    </button>
+                  </div>
+
+                  <div className="relative h-44 overflow-hidden">
+                    <img
+                      src={previewTheme.defaultHeroImage}
+                      alt="Storefront preview"
+                      referrerPolicy="no-referrer"
+                      className="w-full h-full object-cover"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/35 to-transparent" />
+                    <div className="absolute bottom-3.5 left-4 right-4 text-white">
+                      <h3 className={`text-lg font-semibold leading-tight mb-1 ${previewTheme.headingClass}`}>
+                        {previewBrand}
+                      </h3>
+                      <p className="text-[11px] text-white/85 line-clamp-2 mb-2.5">
+                        {previewTagline}
+                      </p>
+                      <span
+                        className={`inline-block px-3 py-1 text-[10px] font-semibold ${previewTheme.radiusButton}`}
+                        style={{ backgroundColor: accentColor, color: previewBtnText }}
+                      >
+                        Shop Collection
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="p-3.5 grid grid-cols-2 gap-2.5">
+                    {[
+                      {
+                        title: 'Signature Piece',
+                        price: 128,
+                        compare: 160,
+                        img: '/src/assets/images/product_studio_object_1796050237149.jpg',
+                      },
+                      {
+                        title: 'Studio Edition',
+                        price: 215,
+                        compare: 0,
+                        img: '/src/assets/images/product_botanical_skincare_1796095326610.jpg',
+                      },
+                    ].map((demo) => (
+                      <div
+                        key={demo.title}
+                        className={`${previewTheme.cardBg} border ${previewTheme.border} ${previewTheme.radiusCard} overflow-hidden relative`}
+                      >
+                        <div className="aspect-[4/3] overflow-hidden bg-stone-100 relative">
+                          <img
+                            src={demo.img}
+                            alt={demo.title}
+                            referrerPolicy="no-referrer"
+                            className="w-full h-full object-cover"
+                          />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setSimSaved((s) => ({ ...s, [demo.title]: !s[demo.title] }))
+                            }
+                            aria-label={`Save ${demo.title}`}
+                            className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-white/90 text-[#121417] flex items-center justify-center shadow-xs cursor-pointer"
+                          >
+                            <Heart
+                              className={`w-3 h-3 ${
+                                simSaved[demo.title] ? 'fill-rose-500 text-rose-500' : ''
+                              }`}
+                            />
+                          </button>
+                        </div>
+                        <div className="p-2.5 flex items-center justify-between gap-1.5">
+                          <div className="min-w-0">
+                            <p className="text-[11px] font-medium truncate">{demo.title}</p>
+                            <p className={`text-[11px] font-mono-tabular mt-0.5 ${previewTheme.textMuted}`}>
+                              {formatMoney(demo.price, currency)}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setSimBagCount((c) => c + 1)}
+                            className={`w-6 h-6 shrink-0 flex items-center justify-center ${previewTheme.radiusButton} cursor-pointer`}
+                            style={{ backgroundColor: accentColor, color: previewBtnText }}
+                            aria-label={`Simulate adding ${demo.title}`}
+                          >
+                            <Plus className="w-3 h-3" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </aside>
+        </div>
+      )}
+
+      {domainModalStore && (
+        <ShareDomainModal
+          store={domainModalStore}
+          isOpen={Boolean(domainModalStore)}
+          justPublished={domainModalPublished}
+          onClose={() => {
+            setDomainModalStore(null);
+            setDomainModalPublished(false);
+          }}
+          onOpenStorefront={onOpenStorefront}
+        />
+      )}
+    </div>
+  );
+}
