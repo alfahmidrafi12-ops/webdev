@@ -1,18 +1,35 @@
-import { useEffect, useMemo, useState } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AnimatePresence,
+  motion,
+  useScroll,
+  useSpring,
+  useTransform,
+} from 'motion/react';
 import {
   ArrowLeft,
+  ArrowLeftRight,
+  ArrowRight,
+  ArrowUp,
   Check,
   CheckCircle2,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  Columns2,
   Copy,
+  Gift,
   Heart,
+  LayoutGrid,
+  Lock,
   Mail,
   MessageCircle,
   Minus,
   Package,
   PackageCheck,
   Plus,
+  Printer,
   Search,
   Share2,
   ShieldCheck,
@@ -22,6 +39,7 @@ import {
   Trash2,
   Truck,
   X,
+  ZoomIn,
 } from 'lucide-react';
 import {
   CouponData,
@@ -47,6 +65,7 @@ import {
 } from '../lib/firestoreService';
 import { BrandMark } from './BrandMark';
 import { ProductVisual } from './ProductVisual';
+import { CelebrationCanvas } from './CelebrationCanvas';
 import { getStorePublicUrl } from './ShareDomainModal';
 
 interface LiveStorefrontProps {
@@ -92,6 +111,10 @@ export function LiveStorefront({
   const [reviews, setReviews] = useState<ReviewData[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
   const [showSavedOnly, setShowSavedOnly] = useState(false);
+  const [inStockOnly, setInStockOnly] = useState(false);
+  const [onSaleOnly, setOnSaleOnly] = useState(false);
+  const [priceFilter, setPriceFilter] = useState<'all' | 'under50' | '50to150' | 'over150'>('all');
+  const [gridView, setGridView] = useState<'grid3' | 'lookbook2'>('grid3');
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<SortOption>('featured');
   const [bannerDismissed, setBannerDismissed] = useState(false);
@@ -99,7 +122,10 @@ export function LiveStorefront({
   const [selectedProduct, setSelectedProduct] = useState<ProductData | null>(null);
   const [pdpVariant, setPdpVariant] = useState<string>('');
   const [pdpQuantity, setPdpQuantity] = useState(1);
+  const [pdpInfoTab, setPdpInfoTab] = useState<'specs' | 'delivery' | 'care'>('specs');
   const [copiedProductLink, setCopiedProductLink] = useState(false);
+  const [zoomActive, setZoomActive] = useState(false);
+  const [zoomOrigin, setZoomOrigin] = useState<{ x: number; y: number }>({ x: 50, y: 50 });
 
   // Review composer inside PDP
   const [reviewFormOpen, setReviewFormOpen] = useState(false);
@@ -111,11 +137,36 @@ export function LiveStorefront({
   const [reviewNotice, setReviewNotice] = useState('');
 
   const [justAddedId, setJustAddedId] = useState<string | null>(null);
+  const [bagPulseCount, setBagPulseCount] = useState(0);
+  const [bagToast, setBagToast] = useState<{ name: string; price: string } | null>(null);
   const [copiedOwnerLink, setCopiedOwnerLink] = useState(false);
+
+  // Side-by-side compare state (up to 3 items)
+  const [compareIds, setCompareIds] = useState<string[]>([]);
+  const [compareModalOpen, setCompareModalOpen] = useState(false);
+
+  // Hero spotlight & interactive 3D tilt state
+  const [heroSpot, setHeroSpot] = useState<{ x: number; y: number; active: boolean }>({
+    x: 50,
+    y: 50,
+    active: false,
+  });
+  const [heroTilt, setHeroTilt] = useState<{ rx: number; ry: number }>({ rx: 0, ry: 0 });
+  const [featuredIndex, setFeaturedIndex] = useState(0);
+  const [copiedWelcomeCode, setCopiedWelcomeCode] = useState(false);
+
+  // Command+K visual search palette & card inline option map
+  const [searchPaletteOpen, setSearchPaletteOpen] = useState(false);
+  const [searchPaletteQuery, setSearchPaletteQuery] = useState('');
+  const [cardVariants, setCardVariants] = useState<Record<string, string>>({});
+
+  // Back-to-top visibility
+  const [showBackToTop, setShowBackToTop] = useState(false);
 
   const [cart, setCart] = useState<CartEntry[]>([]);
   const [wishlistIds, setWishlistIds] = useState<string[]>([]);
   const [recentOrders, setRecentOrders] = useState<string[]>([]);
+  const [recentProductIds, setRecentProductIds] = useState<string[]>([]);
   const [storageHydratedFor, setStorageHydratedFor] = useState<string | null>(null);
 
   const [cartOpen, setCartOpen] = useState(false);
@@ -135,7 +186,11 @@ export function LiveStorefront({
   const [shippingAddress, setShippingAddress] = useState('');
   const [city, setCity] = useState('');
   const [postalCode, setPostalCode] = useState('');
+  const [deliveryMethod, setDeliveryMethod] = useState<'standard' | 'express'>('standard');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('Card');
+  const [giftWrap, setGiftWrap] = useState(false);
+  const [giftMessage, setGiftMessage] = useState('');
+  const [saveAddress, setSaveAddress] = useState(true);
   const [notes, setNotes] = useState('');
   const [submittingOrder, setSubmittingOrder] = useState(false);
   const [checkoutError, setCheckoutError] = useState('');
@@ -156,6 +211,49 @@ export function LiveStorefront({
   const [newsletterState, setNewsletterState] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(0);
   const [policyModalTab, setPolicyModalTab] = useState<PolicyTab | null>(null);
+
+  const heroMediaRef = useRef<HTMLDivElement | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+
+  // Global scroll progress + Hero parallax
+  const { scrollY, scrollYProgress } = useScroll();
+  const smoothProgress = useSpring(scrollYProgress, {
+    stiffness: 260,
+    damping: 32,
+    restDelta: 0.001,
+  });
+  const heroImageScale = useTransform(scrollY, [0, 520], [1, 1.07]);
+  const heroImageY = useTransform(scrollY, [0, 520], [0, 22]);
+
+  useEffect(() => {
+    const onScroll = () => {
+      setShowBackToTop(window.scrollY > 480);
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
+  // Keyboard shortcut Cmd+K or / opens Quick Visual Search Palette
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const inField =
+        target?.tagName === 'INPUT' ||
+        target?.tagName === 'TEXTAREA' ||
+        target?.tagName === 'SELECT';
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setSearchPaletteOpen((prev) => !prev);
+      } else if (e.key === '/' && !inField) {
+        e.preventDefault();
+        setSearchPaletteOpen(true);
+      } else if (e.key === 'Escape') {
+        setSearchPaletteOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   useEffect(() => {
     setLoadingStore(true);
@@ -200,7 +298,7 @@ export function LiveStorefront({
     };
   }, [store?.id]);
 
-  // Hydrate persistent bag, wishlist & recent order receipts from localStorage
+  // Hydrate persistent bag, wishlist, recent orders & recently viewed products from localStorage
   useEffect(() => {
     if (!store?.id) return;
     try {
@@ -224,6 +322,30 @@ export function LiveStorefront({
         if (Array.isArray(parsedOrders)) setRecentOrders(parsedOrders);
       } else {
         setRecentOrders([]);
+      }
+      const savedRecentRaw = localStorage.getItem(`karto_recent_${store.id}`);
+      if (savedRecentRaw) {
+        const parsedRecent = JSON.parse(savedRecentRaw);
+        if (Array.isArray(parsedRecent)) setRecentProductIds(parsedRecent);
+      } else {
+        setRecentProductIds([]);
+      }
+      const savedProfileRaw = localStorage.getItem('karto_customer_profile');
+      if (savedProfileRaw) {
+        const prof = JSON.parse(savedProfileRaw) as Partial<{
+          customerName: string;
+          customerEmail: string;
+          customerPhone: string;
+          shippingAddress: string;
+          city: string;
+          postalCode: string;
+        }>;
+        if (prof.customerName) setCustomerName(prof.customerName);
+        if (prof.customerEmail) setCustomerEmail(prof.customerEmail);
+        if (prof.customerPhone) setCustomerPhone(prof.customerPhone);
+        if (prof.shippingAddress) setShippingAddress(prof.shippingAddress);
+        if (prof.city) setCity(prof.city);
+        if (prof.postalCode) setPostalCode(prof.postalCode);
       }
     } catch {
       // ignore storage errors
@@ -267,15 +389,41 @@ export function LiveStorefront({
     setSelectedProduct(product);
     setPdpVariant(vars[0] || '');
     setPdpQuantity(1);
+    setPdpInfoTab('specs');
     setReviewFormOpen(false);
     setReviewNotice('');
     setCopiedProductLink(false);
+    setZoomActive(false);
+
+    if (store?.id) {
+      setRecentProductIds((prev) => {
+        const next = [product.id, ...prev.filter((id) => id !== product.id)].slice(0, 6);
+        try {
+          localStorage.setItem(`karto_recent_${store.id}`, JSON.stringify(next));
+        } catch {
+          // ignore
+        }
+        return next;
+      });
+    }
   };
 
   const toggleWishlist = (productId: string) => {
     setWishlistIds((prev) =>
       prev.includes(productId) ? prev.filter((id) => id !== productId) : [productId, ...prev]
     );
+  };
+
+  const toggleCompare = (productId: string) => {
+    setCompareIds((prev) => {
+      if (prev.includes(productId)) {
+        return prev.filter((id) => id !== productId);
+      }
+      if (prev.length >= 3) {
+        return [...prev.slice(1), productId];
+      }
+      return [...prev, productId];
+    });
   };
 
   const categories = useMemo(() => {
@@ -300,10 +448,84 @@ export function LiveStorefront({
     [products, wishlistIds]
   );
 
+  const compareProducts = useMemo(
+    () => products.filter((p) => compareIds.includes(p.id)),
+    [products, compareIds]
+  );
+
+  const recentlyViewedProducts = useMemo(() => {
+    if (!selectedProduct) return [];
+    return recentProductIds
+      .filter((id) => id !== selectedProduct.id)
+      .map((id) => products.find((p) => p.id === id))
+      .filter((p): p is ProductData => Boolean(p))
+      .slice(0, 3);
+  }, [recentProductIds, products, selectedProduct]);
+
+  const categoryCounts = useMemo(() => {
+    const map = new Map<string, number>();
+    products.forEach((p) => {
+      if (p.category) map.set(p.category, (map.get(p.category) || 0) + 1);
+    });
+    return map;
+  }, [products]);
+
+  const featuredProducts = useMemo(() => {
+    const picks = products.filter((p) => p.featured && p.stock > 0);
+    return picks.length > 0 ? picks : products.slice(0, 4);
+  }, [products]);
+
+  const activeSpotlight =
+    featuredProducts.length > 0 ? featuredProducts[featuredIndex % featuredProducts.length] : null;
+
+  useEffect(() => {
+    if (featuredProducts.length <= 1) return;
+    const id = window.setInterval(() => {
+      setFeaturedIndex((idx) => (idx + 1) % featuredProducts.length);
+    }, 4800);
+    return () => window.clearInterval(id);
+  }, [featuredProducts.length]);
+
+  const bagCrossSellProducts = useMemo(() => {
+    const inBagIds = new Set(cart.map((c) => c.product.id));
+    return products
+      .filter((p) => p.stock > 0 && !inBagIds.has(p.id))
+      .slice(0, 2);
+  }, [products, cart]);
+
+  const searchPaletteResults = useMemo(() => {
+    const q = searchPaletteQuery.trim().toLowerCase();
+    if (!q) return products.slice(0, 6);
+    return products
+      .filter(
+        (p) =>
+          p.name.toLowerCase().includes(q) ||
+          p.category.toLowerCase().includes(q) ||
+          p.description.toLowerCase().includes(q)
+      )
+      .slice(0, 8);
+  }, [products, searchPaletteQuery]);
+
+  const storeReviewSummary = useMemo(() => {
+    if (reviews.length === 0) return null;
+    const total = reviews.reduce((acc, r) => acc + r.rating, 0);
+    return {
+      avg: (total / reviews.length).toFixed(1),
+      count: reviews.length,
+      highlight: reviews[0],
+    };
+  }, [reviews]);
+
   const filteredProducts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const list = products.filter((p) => {
       if (showSavedOnly && !wishlistIds.includes(p.id)) return false;
+      if (inStockOnly && p.stock <= 0) return false;
+      if (onSaleOnly && !(p.compareAtPrice > p.price)) return false;
+      if (priceFilter === 'under50' && p.price >= 50) return false;
+      if (priceFilter === '50to150' && (p.price < 50 || p.price > 150)) return false;
+      if (priceFilter === 'over150' && p.price <= 150) return false;
+
       const matchesCat = selectedCategory === 'All' || p.category === selectedCategory;
       const matchesSearch =
         !q ||
@@ -324,7 +546,17 @@ export function LiveStorefront({
       sorted.sort((a, b) => Number(b.featured) - Number(a.featured));
     }
     return sorted;
-  }, [products, selectedCategory, showSavedOnly, wishlistIds, searchQuery, sortBy]);
+  }, [
+    products,
+    selectedCategory,
+    showSavedOnly,
+    inStockOnly,
+    onSaleOnly,
+    priceFilter,
+    wishlistIds,
+    searchQuery,
+    sortBy,
+  ]);
 
   const addToCart = (
     product: ProductData,
@@ -347,11 +579,26 @@ export function LiveStorefront({
       }
       return [...prev, { key, product, variant: finalVariant, quantity: Math.min(product.stock, qty) }];
     });
+
     setJustAddedId(product.id);
+    setBagPulseCount((c) => c + 1);
     setTimeout(() => setJustAddedId((curr) => (curr === product.id ? null : curr)), 1200);
-    setDrawerTab('bag');
-    setCheckoutStep(openCheckoutImmediately ? 'checkout' : 'bag');
-    setCartOpen(true);
+
+    if (openCheckoutImmediately) {
+      setDrawerTab('bag');
+      setCheckoutStep('checkout');
+      setCartOpen(true);
+      setBagToast(null);
+    } else {
+      if (store) {
+        setBagToast({
+          name: product.name,
+          price: formatMoney(product.price * qty, store.currency),
+        });
+        if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+        toastTimerRef.current = window.setTimeout(() => setBagToast(null), 3400);
+      }
+    }
   };
 
   const updateCartQty = (entryKey: string, delta: number) => {
@@ -388,12 +635,24 @@ export function LiveStorefront({
   }, [appliedCoupon, subtotal]);
 
   const shippingFee =
-    store?.features.freeShippingBar && subtotal >= freeShippingThreshold
+    cart.length === 0
       ? 0
-      : cart.length > 0
-        ? 8
-        : 0;
+      : deliveryMethod === 'express'
+        ? 18
+        : store?.features.freeShippingBar && subtotal >= freeShippingThreshold
+          ? 0
+          : 8;
   const orderTotal = Math.max(0, subtotal - discountAmount + shippingFee);
+
+  const estArrivalLabel = useMemo(() => {
+    const fmt = (daysAhead: number) => {
+      const d = new Date(Date.now() + daysAhead * 86400000);
+      return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    };
+    return deliveryMethod === 'express'
+      ? `${fmt(1)} – ${fmt(2)}`
+      : `${fmt(3)} – ${fmt(6)}`;
+  }, [deliveryMethod]);
 
   const handleApplyPromo = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
@@ -469,6 +728,33 @@ export function LiveStorefront({
 
     setSubmittingOrder(true);
     try {
+      const composedNotes = [
+        deliveryMethod === 'express' ? '[Express Priority Courier]' : '',
+        giftWrap ? `[Complimentary Gift Wrap${giftMessage.trim() ? `: ${giftMessage.trim()}` : ''}]` : '',
+        notes.trim(),
+      ]
+        .filter(Boolean)
+        .join(' ')
+        .slice(0, 400);
+
+      if (saveAddress) {
+        try {
+          localStorage.setItem(
+            'karto_customer_profile',
+            JSON.stringify({
+              customerName: customerName.trim(),
+              customerEmail: customerEmail.trim(),
+              customerPhone: customerPhone.trim(),
+              shippingAddress: shippingAddress.trim(),
+              city: city.trim(),
+              postalCode: postalCode.trim(),
+            })
+          );
+        } catch {
+          // ignore
+        }
+      }
+
       const order = await placeCustomerOrder({
         storeId: store.id,
         ownerId: store.ownerId,
@@ -496,7 +782,7 @@ export function LiveStorefront({
         promoCode: discountAmount > 0 && appliedCoupon ? appliedCoupon.code : '',
         shippingFee,
         total: orderTotal,
-        notes: notes.trim(),
+        notes: composedNotes,
       });
 
       setConfirmedOrder(order);
@@ -504,6 +790,8 @@ export function LiveStorefront({
       setAppliedCoupon(null);
       setPromoInput('');
       setPromoFeedback(null);
+      setGiftWrap(false);
+      setGiftMessage('');
       setCheckoutStep('confirmed');
 
       setRecentOrders((prev) => {
@@ -621,7 +909,7 @@ export function LiveStorefront({
             className="min-h-[44px] inline-flex items-center gap-2 px-5 py-2.5 text-sm font-medium text-white bg-[#0D1016] rounded-xl hover:bg-[#1C222E] transition-colors cursor-pointer"
           >
             <ArrowLeft className="w-4 h-4" />
-            <span>Return to Karto Studio</span>
+            <span>Return to Crecker Studio</span>
           </button>
         </div>
       </div>
@@ -677,6 +965,16 @@ export function LiveStorefront({
     trackedRecord && trackedRecord.status !== 'Cancelled'
       ? trackingSteps.indexOf(trackedRecord.status as 'Pending' | 'Processing' | 'Shipped' | 'Delivered')
       : -1;
+
+  const marqueeItems = [
+    store.brandName,
+    store.category,
+    `Code WELCOME10 · 10% Off`,
+    store.features.freeShippingBar
+      ? `Complimentary Shipping Over ${formatMoney(freeShippingThreshold, store.currency)}`
+      : '24–48h Tracked Dispatch',
+    ...categories.filter((c) => c !== 'All'),
+  ];
 
   return (
     <div className={`min-h-screen ${theme.pageBg} ${theme.textPrimary} ${theme.bodyClass}`}>
@@ -736,30 +1034,58 @@ export function LiveStorefront({
         </div>
       )}
 
-      {/* Slim Dismissible Announcement Bar (<= 36px) */}
-      {showBanner && (
-        <div
-          className="h-9 px-4 flex items-center justify-center relative text-xs font-medium"
-          style={{ backgroundColor: store.accentColor, color: accentText }}
-        >
-          <span className="truncate max-w-[85vw]">
-            {store.features.flashSaleBanner
-              ? store.announcementText || 'Limited Release · Code WELCOME10 for 10% off'
-              : `Complimentary shipping on orders over ${formatMoney(freeShippingThreshold, store.currency)} · Code WELCOME10`}
-          </span>
-          <button
-            type="button"
-            onClick={() => setBannerDismissed(true)}
-            aria-label="Dismiss announcement"
-            className="absolute right-3 p-1 opacity-75 hover:opacity-100 cursor-pointer"
+      {/* Slim Dismissible Announcement Bar (<= 36px) with 1-Click WELCOME10 Copy */}
+      <AnimatePresence initial={false}>
+        {showBanner && (
+          <motion.div
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: 36 }}
+            exit={{ opacity: 0, height: 0 }}
+            transition={{ duration: 0.2 }}
+            className="px-4 flex items-center justify-center gap-3 relative text-xs font-medium overflow-hidden"
+            style={{ backgroundColor: store.accentColor, color: accentText }}
           >
-            <X className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      )}
+            <span className="truncate max-w-[72vw] sm:max-w-[80vw]">
+              {store.features.flashSaleBanner
+                ? store.announcementText || 'Limited Release · Code WELCOME10 for 10% off'
+                : `Complimentary shipping over ${formatMoney(freeShippingThreshold, store.currency)} · Code WELCOME10`}
+            </span>
+            <button
+              type="button"
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText('WELCOME10');
+                  setCopiedWelcomeCode(true);
+                  setTimeout(() => setCopiedWelcomeCode(false), 1800);
+                } catch {
+                  // ignore
+                }
+              }}
+              className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded border border-current/30 text-[10px] font-mono-tabular uppercase tracking-wider hover:opacity-80 cursor-pointer shrink-0"
+            >
+              {copiedWelcomeCode ? <Check className="w-2.5 h-2.5" /> : <Copy className="w-2.5 h-2.5" />}
+              <span>{copiedWelcomeCode ? 'Copied' : 'WELCOME10'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setBannerDismissed(true)}
+              aria-label="Dismiss announcement"
+              className="absolute right-3 p-1 opacity-75 hover:opacity-100 cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
-      {/* 3-Zone Top Bar Contract */}
+      {/* 3-Zone Top Bar Contract + Scroll Progress Hairline */}
       <header className={`sticky top-0 z-30 border-b ${theme.border} ${theme.pageBg}/95 backdrop-blur-md`}>
+        <motion.div
+          aria-hidden="true"
+          className="h-[2px] w-full origin-left"
+          style={{ scaleX: smoothProgress, backgroundColor: store.accentColor }}
+        />
+
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-6">
           <a
             href={`/store/${store.slug}`}
@@ -802,21 +1128,24 @@ export function LiveStorefront({
             >
               Track Order
             </button>
-            {store.features.whatsappSupport && whatsappHref && (
-              <a
-                href={whatsappHref}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="hover:underline underline-offset-4 whitespace-nowrap shrink-0"
-              >
-                Support
-              </a>
-            )}
+            <button
+              type="button"
+              onClick={() => setSearchPaletteOpen(true)}
+              className="inline-flex items-center gap-1.5 hover:underline underline-offset-4 whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Search className="w-3.5 h-3.5" />
+              <span>Search</span>
+            </button>
           </nav>
 
           <div className="flex items-center gap-3 shrink-0">
-            <button
+            <motion.button
+              key={`bag-btn-${bagPulseCount}`}
               type="button"
+              initial={bagPulseCount > 0 ? { scale: 1.12 } : false}
+              animate={{ scale: 1 }}
+              whileTap={{ scale: 0.96 }}
+              transition={{ type: 'spring', stiffness: 450, damping: 24 }}
               onClick={() => {
                 setDrawerTab('bag');
                 setCheckoutStep('bag');
@@ -827,41 +1156,71 @@ export function LiveStorefront({
             >
               <ShoppingBag className="w-3.5 h-3.5" />
               <span className="tabular-nums">Bag ({cartCount})</span>
-            </button>
+            </motion.button>
           </div>
         </div>
       </header>
 
-      {/* Editorial Hero Showcase */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 pt-6 sm:pt-8 pb-8">
-        <motion.div
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
-          className={`grid grid-cols-1 lg:grid-cols-12 overflow-hidden border ${theme.border} ${theme.cardBg} ${theme.radiusCard} items-stretch shadow-sm`}
+      {/* Editorial Hero Showcase with Ambient Glow, 3D Micro-Tilt, Cursor Sheen & Live Lookbook Spotlight */}
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 pt-6 sm:pt-8 pb-6 relative">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-6 left-1/2 -translate-x-1/2 w-[78%] h-48 blur-3xl opacity-15"
+          style={{
+            background: `radial-gradient(ellipse at center, ${store.accentColor}, transparent 70%)`,
+          }}
+        />
+        <div
+          className={`relative grid grid-cols-1 lg:grid-cols-12 overflow-hidden border ${theme.border} ${theme.cardBg} ${theme.radiusCard} items-stretch shadow-sm`}
+          style={{ perspective: '1200px' }}
         >
           <div className="lg:col-span-6 p-7 sm:p-12 lg:p-16 flex flex-col justify-center">
-            <p className={`text-xs uppercase tracking-widest mb-3 ${theme.textMuted}`}>
-              {store.category}
-            </p>
-            <h1
+            <motion.p
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.25, delay: 0.04, ease: [0.16, 1, 0.3, 1] }}
+              className={`text-xs uppercase tracking-widest mb-3 ${theme.textMuted}`}
+            >
+              {store.category} · {store.stylePreset}
+            </motion.p>
+            <motion.h1
+              initial={{ opacity: 0, y: 14 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.35, delay: 0.1, ease: [0.16, 1, 0.3, 1] }}
               className={`text-3xl sm:text-4xl lg:text-5xl font-semibold leading-[1.06] mb-4 ${theme.headingClass}`}
               style={{ textWrap: 'balance' }}
             >
               {store.heroTitle}
-            </h1>
-            <p className={`text-sm sm:text-base leading-relaxed mb-8 max-w-lg ${theme.textMuted}`}>
+            </motion.h1>
+            <motion.p
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.35, delay: 0.16, ease: [0.16, 1, 0.3, 1] }}
+              className={`text-sm sm:text-base leading-relaxed mb-8 max-w-lg ${theme.textMuted}`}
+            >
               {store.heroSubtitle}
-            </p>
-            <div className="flex flex-wrap items-center gap-3">
-              <a
+            </motion.p>
+            <motion.div
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.3, delay: 0.22, ease: [0.16, 1, 0.3, 1] }}
+              className="flex flex-wrap items-center gap-3"
+            >
+              <motion.a
+                whileHover={{ y: -2 }}
+                whileTap={{ scale: 0.97 }}
+                transition={{ duration: 0.16 }}
                 href="#catalog"
-                className={`min-h-[46px] inline-flex items-center justify-center px-6 py-3 text-sm font-semibold transition-opacity hover:opacity-90 whitespace-nowrap ${theme.radiusButton}`}
+                className={`min-h-[46px] inline-flex items-center justify-center gap-2 px-6 py-3 text-sm font-semibold transition-opacity hover:opacity-90 whitespace-nowrap ${theme.radiusButton}`}
                 style={{ backgroundColor: store.accentColor, color: accentText }}
               >
-                {store.heroCta || 'Shop Collection'}
-              </a>
-              <button
+                <span>{store.heroCta || 'Shop Collection'}</span>
+                <ArrowRight className="w-4 h-4" />
+              </motion.a>
+              <motion.button
+                whileHover={{ y: -2 }}
+                whileTap={{ scale: 0.97 }}
+                transition={{ duration: 0.16 }}
                 type="button"
                 onClick={() => {
                   setTrackError('');
@@ -870,57 +1229,242 @@ export function LiveStorefront({
                 className={`min-h-[46px] inline-flex items-center justify-center px-5 py-3 text-sm font-medium border ${theme.border} hover:opacity-75 transition-opacity whitespace-nowrap cursor-pointer ${theme.radiusButton}`}
               >
                 Track Order
-              </button>
-            </div>
+              </motion.button>
+            </motion.div>
           </div>
 
-          <div className="lg:col-span-6 min-h-[290px] lg:min-h-[480px] relative overflow-hidden">
-            <ProductVisual
-              src={store.heroImage}
-              alt={store.brandName}
-              title={store.brandName}
-              isDark={theme.isDark}
-              className="w-full h-full object-cover"
+          <div
+            ref={heroMediaRef}
+            onMouseMove={(e) => {
+              const rect = e.currentTarget.getBoundingClientRect();
+              const xPct = (e.clientX - rect.left) / rect.width;
+              const yPct = (e.clientY - rect.top) / rect.height;
+              setHeroSpot({
+                x: xPct * 100,
+                y: yPct * 100,
+                active: true,
+              });
+              setHeroTilt({
+                rx: (0.5 - yPct) * 3.5,
+                ry: (xPct - 0.5) * 3.5,
+              });
+            }}
+            onMouseLeave={() => {
+              setHeroSpot((prev) => ({ ...prev, active: false }));
+              setHeroTilt({ rx: 0, ry: 0 });
+            }}
+            className="lg:col-span-6 min-h-[300px] lg:min-h-[500px] relative overflow-hidden"
+          >
+            <motion.div
+              style={{ y: heroImageY, scale: heroImageScale }}
+              animate={{ rotateX: heroTilt.rx, rotateY: heroTilt.ry }}
+              transition={{ type: 'spring', stiffness: 180, damping: 24 }}
+              className="w-full h-full will-change-transform"
+            >
+              <ProductVisual
+                src={store.heroImage}
+                alt={store.brandName}
+                title={store.brandName}
+                isDark={theme.isDark}
+                className="w-full h-full object-cover"
+              />
+            </motion.div>
+
+            {/* Measured Bottom Scrim + Live Featured Product Spotlight Switcher */}
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 h-44 bg-gradient-to-t from-black/85 via-black/40 to-transparent" />
+
+            {activeSpotlight && (
+              <div className="absolute bottom-4 left-4 right-4 flex items-end justify-between gap-3 z-10">
+                <AnimatePresence mode="wait">
+                  <motion.button
+                    key={activeSpotlight.id}
+                    type="button"
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -8 }}
+                    transition={{ duration: 0.22 }}
+                    onClick={() => openProductModal(activeSpotlight)}
+                    className="flex items-center gap-3 text-left bg-black/65 backdrop-blur-md border border-white/15 rounded-xl p-2.5 pr-4 text-white hover:bg-black/80 transition-colors cursor-pointer min-w-0 max-w-xs"
+                  >
+                    <div className="w-12 h-12 rounded-lg overflow-hidden shrink-0 bg-stone-800">
+                      <ProductVisual
+                        src={activeSpotlight.imageUrl}
+                        alt={activeSpotlight.name}
+                        title={activeSpotlight.name}
+                        isDark
+                        className="w-full h-full object-cover"
+                      />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-[10px] uppercase tracking-wider text-white/70 truncate">
+                        Featured · {activeSpotlight.category}
+                      </p>
+                      <p className="text-xs font-semibold truncate">{activeSpotlight.name}</p>
+                      <p className="text-[11px] font-mono-tabular text-white/90">
+                        {formatMoney(activeSpotlight.price, store.currency)}
+                      </p>
+                    </div>
+                  </motion.button>
+                </AnimatePresence>
+
+                {featuredProducts.length > 1 && (
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setFeaturedIndex(
+                          (idx) => (idx - 1 + featuredProducts.length) % featuredProducts.length
+                        )
+                      }
+                      aria-label="Previous featured item"
+                      className="w-8 h-8 rounded-lg bg-black/65 backdrop-blur-md border border-white/15 text-white flex items-center justify-center hover:bg-black/85 cursor-pointer"
+                    >
+                      <ChevronLeft className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setFeaturedIndex((idx) => (idx + 1) % featuredProducts.length)
+                      }
+                      aria-label="Next featured item"
+                      className="w-8 h-8 rounded-lg bg-black/65 backdrop-blur-md border border-white/15 text-white flex items-center justify-center hover:bg-black/85 cursor-pointer"
+                    >
+                      <ChevronRight className="w-4 h-4" />
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Interactive Cursor Light Sheen */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 transition-opacity duration-300"
+              style={{
+                opacity: heroSpot.active ? 1 : 0,
+                background: `radial-gradient(420px circle at ${heroSpot.x}% ${heroSpot.y}%, rgba(255,255,255,0.22), transparent 60%)`,
+              }}
             />
           </div>
-        </motion.div>
+        </div>
+
+        {/* Continuous GPU Marquee Brand Strip */}
+        <div className={`mt-6 border-y ${theme.border} overflow-hidden py-2.5 select-none`}>
+          <div className="animate-karto-marquee items-center">
+            {[0, 1].map((dup) => (
+              <div key={dup} className="flex items-center gap-8 pr-8 shrink-0">
+                {marqueeItems.map((label, idx) => (
+                  <span
+                    key={`${dup}-${idx}`}
+                    className={`text-xs uppercase tracking-[0.18em] font-medium whitespace-nowrap ${theme.textMuted}`}
+                  >
+                    {label}
+                    <span className="ml-8 opacity-40" aria-hidden="true">
+                      /
+                    </span>
+                  </span>
+                ))}
+              </div>
+            ))}
+          </div>
+        </div>
 
         {/* Store Trust Strip */}
-        <div className={`grid grid-cols-2 lg:grid-cols-4 gap-4 py-6 mt-6 border-y ${theme.border} text-xs`}>
-          <div className="flex items-center gap-3">
-            <Truck className={`w-4 h-4 shrink-0 ${theme.textMuted}`} />
-            <div>
-              <p className="font-semibold">Tracked Dispatch</p>
-              <p className={theme.textMuted}>Ships within 24–48 hours</p>
-            </div>
-          </div>
-          <div className="flex items-center gap-3">
-            <PackageCheck className={`w-4 h-4 shrink-0 ${theme.textMuted}`} />
-            <div>
-              <p className="font-semibold">Inspected Quality</p>
-              <p className={theme.textMuted}>Direct from {store.brandName}</p>
-            </div>
-          </div>
-          <div className="flex items-center gap-3">
-            <ShieldCheck className={`w-4 h-4 shrink-0 ${theme.textMuted}`} />
-            <div>
-              <p className="font-semibold">Secure Checkout</p>
-              <p className={theme.textMuted}>Card, Promo Codes & COD</p>
-            </div>
-          </div>
-          <div className="flex items-center gap-3">
-            <MessageCircle className={`w-4 h-4 shrink-0 ${theme.textMuted}`} />
-            <div>
-              <p className="font-semibold">Direct Support</p>
-              <p className={theme.textMuted}>14-day return assurance</p>
-            </div>
-          </div>
+        <div className={`grid grid-cols-2 lg:grid-cols-4 gap-4 py-6 border-b ${theme.border} text-xs`}>
+          {[
+            { icon: Truck, title: 'Tracked Dispatch', desc: 'Ships within 24–48 hours' },
+            { icon: PackageCheck, title: 'Inspected Quality', desc: `Direct from ${store.brandName}` },
+            { icon: ShieldCheck, title: 'Secure Checkout', desc: 'Card, Promo Codes & COD' },
+            { icon: MessageCircle, title: 'Direct Support', desc: '14-day return assurance' },
+          ].map((item, idx) => {
+            const Icon = item.icon;
+            return (
+              <motion.div
+                key={item.title}
+                initial={{ opacity: 0, y: 10 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, amount: 0.3 }}
+                transition={{ duration: 0.25, delay: idx * 0.05 }}
+                className="flex items-center gap-3"
+              >
+                <Icon className={`w-4 h-4 shrink-0 ${theme.textMuted}`} />
+                <div>
+                  <p className="font-semibold">{item.title}</p>
+                  <p className={theme.textMuted}>{item.desc}</p>
+                </div>
+              </motion.div>
+            );
+          })}
         </div>
       </section>
 
-      {/* Catalog Section with Filter, Saved Toggle, Search, and Sort */}
+      {/* Catalog Section with Shop-by-Department Strip, Filters, Deals, Price Tiers & Lookbook */}
       <section id="catalog" className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 mb-8">
+        {categories.length > 2 && (
+          <div className="mb-8">
+            <div className="flex items-end justify-between gap-4 mb-4">
+              <div>
+                <p className={`text-xs uppercase tracking-wider ${theme.textMuted}`}>
+                  Departments
+                </p>
+                <h2 className={`text-xl sm:text-2xl font-semibold mt-0.5 ${theme.headingClass}`}>
+                  Shop by Category
+                </h2>
+              </div>
+              <span className={`text-xs font-mono-tabular ${theme.textMuted}`}>
+                Showing {filteredProducts.length} of {products.length} items
+              </span>
+            </div>
+
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+              {categories
+                .filter((cat) => cat !== 'All')
+                .slice(0, 4)
+                .map((cat) => {
+                  const active = !showSavedOnly && selectedCategory === cat;
+                  const count = categoryCounts.get(cat) || 0;
+                  return (
+                    <button
+                      key={cat}
+                      type="button"
+                      onClick={() => {
+                        setShowSavedOnly(false);
+                        setSelectedCategory(active ? 'All' : cat);
+                      }}
+                      className={`group p-4 text-left border transition-all duration-200 flex items-center justify-between gap-2 cursor-pointer ${theme.radiusCard} ${
+                        active ? '' : `${theme.cardBg} ${theme.border} hover:-translate-y-0.5`
+                      }`}
+                      style={
+                        active
+                          ? {
+                              backgroundColor: store.accentColor,
+                              color: accentText,
+                              borderColor: store.accentColor,
+                            }
+                          : undefined
+                      }
+                    >
+                      <div className="min-w-0">
+                        <p className={`text-sm font-semibold truncate ${theme.headingClass}`}>
+                          {cat}
+                        </p>
+                        <p
+                          className={`text-xs font-mono-tabular mt-0.5 ${
+                            active ? 'opacity-80' : theme.textMuted
+                          }`}
+                        >
+                          {count} {count === 1 ? 'item' : 'items'}
+                        </p>
+                      </div>
+                      <ArrowRight className="w-4 h-4 shrink-0 transition-transform duration-200 group-hover:translate-x-0.5" />
+                    </button>
+                  );
+                })}
+            </div>
+          </div>
+        )}
+
+        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4 mb-8">
           <div id="featured" className="flex items-center gap-1.5 overflow-x-auto pb-1">
             {categories.map((cat) => {
               const active = !showSavedOnly && selectedCategory === cat;
@@ -932,14 +1476,20 @@ export function LiveStorefront({
                     setShowSavedOnly(false);
                     setSelectedCategory(cat);
                   }}
-                  className={`min-h-[40px] px-4 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${theme.radiusButton} ${
+                  className={`relative min-h-[40px] px-4 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${theme.radiusButton} ${
                     active ? '' : `${theme.surfaceBg} ${theme.textMuted} hover:opacity-80`
                   }`}
-                  style={
-                    active ? { backgroundColor: store.accentColor, color: accentText } : undefined
-                  }
+                  style={active ? { color: accentText } : undefined}
                 >
-                  {cat}
+                  {active && (
+                    <motion.span
+                      layoutId="store-cat-pill"
+                      transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                      className={`absolute inset-0 ${theme.radiusButton}`}
+                      style={{ backgroundColor: store.accentColor }}
+                    />
+                  )}
+                  <span className="relative z-10">{cat}</span>
                 </button>
               );
             })}
@@ -947,29 +1497,71 @@ export function LiveStorefront({
             <button
               type="button"
               onClick={() => setShowSavedOnly((v) => !v)}
-              className={`min-h-[40px] inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${theme.radiusButton} ${
+              className={`relative min-h-[40px] inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${theme.radiusButton} ${
                 showSavedOnly ? '' : `${theme.surfaceBg} ${theme.textMuted} hover:opacity-80`
               }`}
-              style={
-                showSavedOnly
-                  ? { backgroundColor: store.accentColor, color: accentText }
-                  : undefined
-              }
+              style={showSavedOnly ? { color: accentText } : undefined}
             >
-              <Heart className={`w-3.5 h-3.5 ${showSavedOnly ? 'fill-current' : ''}`} />
-              <span className="tabular-nums">Saved ({wishlistProducts.length})</span>
+              {showSavedOnly && (
+                <motion.span
+                  layoutId="store-cat-pill"
+                  transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                  className={`absolute inset-0 ${theme.radiusButton}`}
+                  style={{ backgroundColor: store.accentColor }}
+                />
+              )}
+              <Heart className={`w-3.5 h-3.5 relative z-10 ${showSavedOnly ? 'fill-current' : ''}`} />
+              <span className="relative z-10 tabular-nums">Saved ({wishlistProducts.length})</span>
             </button>
           </div>
 
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
-            <div className="relative w-full sm:w-64">
-              <Search className={`w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 ${theme.textMuted}`} />
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setOnSaleOnly((v) => !v)}
+              className={`min-h-[40px] px-3 py-2 text-xs font-medium border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${theme.radiusButton} ${
+                onSaleOnly ? '' : `${theme.border} ${theme.cardBg} ${theme.textMuted}`
+              }`}
+              style={
+                onSaleOnly
+                  ? {
+                      backgroundColor: store.accentColor,
+                      color: accentText,
+                      borderColor: store.accentColor,
+                    }
+                  : undefined
+              }
+            >
+              On Sale
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setInStockOnly((v) => !v)}
+              className={`min-h-[40px] px-3 py-2 text-xs font-medium border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${theme.radiusButton} ${
+                inStockOnly ? '' : `${theme.border} ${theme.cardBg} ${theme.textMuted}`
+              }`}
+              style={
+                inStockOnly
+                  ? {
+                      backgroundColor: store.accentColor,
+                      color: accentText,
+                      borderColor: store.accentColor,
+                    }
+                  : undefined
+              }
+            >
+              In Stock
+            </button>
+
+            <div className="relative flex-1 sm:w-48">
+              <Search className={`w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 ${theme.textMuted}`} />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search products..."
-                className={`w-full min-h-[40px] pl-9 pr-8 py-2 text-sm border ${theme.border} ${theme.cardBg} ${theme.radiusButton} focus:outline-none`}
+                className={`w-full min-h-[40px] pl-9 pr-8 py-2 text-xs sm:text-sm border ${theme.border} ${theme.cardBg} ${theme.radiusButton} focus:outline-none`}
               />
               {searchQuery && (
                 <button
@@ -984,16 +1576,63 @@ export function LiveStorefront({
             </div>
 
             <select
+              value={priceFilter}
+              onChange={(e) =>
+                setPriceFilter(e.target.value as 'all' | 'under50' | '50to150' | 'over150')
+              }
+              aria-label="Filter by price"
+              className={`min-h-[40px] px-3 py-2 text-xs font-medium border ${theme.border} ${theme.cardBg} ${theme.radiusButton} focus:outline-none`}
+            >
+              <option value="all">Price: All</option>
+              <option value="under50">Under 50</option>
+              <option value="50to150">50 – 150</option>
+              <option value="over150">150+</option>
+            </select>
+
+            <select
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as SortOption)}
               aria-label="Sort products"
-              className={`min-h-[40px] px-3.5 py-2 text-xs font-medium border ${theme.border} ${theme.cardBg} ${theme.radiusButton} focus:outline-none`}
+              className={`min-h-[40px] px-3 py-2 text-xs font-medium border ${theme.border} ${theme.cardBg} ${theme.radiusButton} focus:outline-none`}
             >
               <option value="featured">Sort: Featured</option>
               <option value="price-asc">Price: Low to High</option>
               <option value="price-desc">Price: High to Low</option>
               <option value="name">Name: A to Z</option>
             </select>
+
+            <div className={`hidden sm:inline-flex border ${theme.border} ${theme.cardBg} ${theme.radiusButton} p-0.5`}>
+              <button
+                type="button"
+                onClick={() => setGridView('grid3')}
+                aria-label="3-column grid view"
+                className={`min-h-[34px] min-w-[34px] flex items-center justify-center rounded-sm transition-colors cursor-pointer ${
+                  gridView === 'grid3' ? '' : theme.textMuted
+                }`}
+                style={
+                  gridView === 'grid3'
+                    ? { backgroundColor: store.accentColor, color: accentText }
+                    : undefined
+                }
+              >
+                <LayoutGrid className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setGridView('lookbook2')}
+                aria-label="2-column lookbook view"
+                className={`min-h-[34px] min-w-[34px] flex items-center justify-center rounded-sm transition-colors cursor-pointer ${
+                  gridView === 'lookbook2' ? '' : theme.textMuted
+                }`}
+                style={
+                  gridView === 'lookbook2'
+                    ? { backgroundColor: store.accentColor, color: accentText }
+                    : undefined
+                }
+              >
+                <Columns2 className="w-3.5 h-3.5" />
+              </button>
+            </div>
           </div>
         </div>
 
@@ -1007,11 +1646,14 @@ export function LiveStorefront({
                 ? 'Tap the heart icon on any product to bookmark favorites for later.'
                 : 'Try clearing your search filter or choosing another category.'}
             </p>
-            {(showSavedOnly || searchQuery || selectedCategory !== 'All') && (
+            {(showSavedOnly || inStockOnly || onSaleOnly || priceFilter !== 'all' || searchQuery || selectedCategory !== 'All') && (
               <button
                 type="button"
                 onClick={() => {
                   setShowSavedOnly(false);
+                  setInStockOnly(false);
+                  setOnSaleOnly(false);
+                  setPriceFilter('all');
                   setSelectedCategory('All');
                   setSearchQuery('');
                 }}
@@ -1022,150 +1664,229 @@ export function LiveStorefront({
             )}
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-7">
-            {filteredProducts.map((product) => {
-              const discountPct =
-                product.compareAtPrice > product.price
-                  ? Math.round(
-                      ((product.compareAtPrice - product.price) / product.compareAtPrice) * 100
-                    )
-                  : 0;
-              const isJustAdded = justAddedId === product.id;
-              const isSaved = wishlistIds.includes(product.id);
-              const stats = ratingByProduct.get(product.id);
-              const avgRating = stats ? (stats.sum / stats.count).toFixed(1) : null;
-              const variants = parseVariants(product.variants);
+          <motion.div
+            layout
+            className={`grid grid-cols-1 sm:grid-cols-2 ${
+              gridView === 'lookbook2' ? 'lg:grid-cols-2 gap-8' : 'lg:grid-cols-3 gap-6 sm:gap-7'
+            }`}
+          >
+            <AnimatePresence mode="popLayout">
+              {filteredProducts.map((product, index) => {
+                const discountPct =
+                  product.compareAtPrice > product.price
+                    ? Math.round(
+                        ((product.compareAtPrice - product.price) / product.compareAtPrice) * 100
+                      )
+                    : 0;
+                const isJustAdded = justAddedId === product.id;
+                const isSaved = wishlistIds.includes(product.id);
+                const isComparing = compareIds.includes(product.id);
+                const stats = ratingByProduct.get(product.id);
+                const avgRating = stats ? (stats.sum / stats.count).toFixed(1) : null;
+                const variants = parseVariants(product.variants);
 
-              return (
-                <article
-                  key={product.id}
-                  className={`group border ${theme.border} ${theme.cardBg} ${theme.radiusCard} overflow-hidden flex flex-col transition-transform duration-200 hover:-translate-y-0.5`}
-                >
-                  <div className="aspect-[4/3] w-full overflow-hidden bg-stone-100 relative">
-                    <button
-                      type="button"
-                      onClick={() => openProductModal(product)}
-                      className="w-full h-full block text-left cursor-pointer"
+                return (
+                  <motion.article
+                    key={product.id}
+                    layout
+                    initial={{ opacity: 0, y: 14 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, scale: 0.96 }}
+                    transition={{
+                      duration: 0.25,
+                      delay: Math.min(index * 0.03, 0.24),
+                      ease: [0.16, 1, 0.3, 1],
+                    }}
+                    className={`group border ${theme.border} ${theme.cardBg} ${theme.radiusCard} overflow-hidden flex flex-col transition-all duration-200 hover:-translate-y-1 hover:shadow-md`}
+                  >
+                    <div
+                      className={`karto-shimmer-hover ${
+                        gridView === 'lookbook2' ? 'aspect-[16/10]' : 'aspect-[4/3]'
+                      } w-full overflow-hidden bg-stone-100 relative`}
                     >
-                      <ProductVisual
-                        src={product.imageUrl}
-                        alt={product.name}
-                        title={product.name}
-                        isDark={theme.isDark}
-                        className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
-                      />
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => toggleWishlist(product.id)}
-                      aria-label={isSaved ? 'Remove from saved' : 'Save product'}
-                      className={`absolute top-3 right-3 w-9 h-9 rounded-full flex items-center justify-center border transition-colors cursor-pointer ${
-                        isSaved
-                          ? 'bg-rose-600 border-rose-600 text-white'
-                          : 'bg-white/90 border-black/10 text-[#181715] hover:bg-white'
-                      }`}
-                    >
-                      <Heart className={`w-4 h-4 ${isSaved ? 'fill-current' : ''}`} />
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => openProductModal(product)}
-                      className="opacity-0 group-hover:opacity-100 transition-opacity absolute bottom-3 right-3 px-3 py-1.5 text-[11px] font-medium bg-black/80 text-white rounded-lg cursor-pointer"
-                    >
-                      Quick View
-                    </button>
-                  </div>
-
-                  <div className="p-5 flex-1 flex flex-col justify-between gap-4">
-                    <div>
-                      <div className="flex items-center justify-between gap-2 text-xs mb-1.5">
-                        <span className={`uppercase tracking-wider ${theme.textMuted}`}>
-                          {product.category}
-                        </span>
-                        {avgRating ? (
-                          <span className="inline-flex items-center gap-1 font-medium tabular-nums">
-                            <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
-                            <span>{avgRating}</span>
-                            <span className={theme.textMuted}>({stats?.count})</span>
-                          </span>
-                        ) : product.badgeText ? (
-                          <span className={`font-medium ${theme.textMuted}`}>
-                            {product.badgeText}
-                          </span>
-                        ) : null}
-                      </div>
-
                       <button
                         type="button"
                         onClick={() => openProductModal(product)}
-                        className="text-left w-full cursor-pointer"
+                        className="w-full h-full block text-left cursor-pointer"
                       >
-                        <h3 className={`text-base font-semibold leading-snug mb-1.5 ${theme.headingClass}`}>
-                          {product.name}
-                        </h3>
+                        <ProductVisual
+                          src={product.imageUrl}
+                          alt={product.name}
+                          title={product.name}
+                          isDark={theme.isDark}
+                          className="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.06]"
+                        />
                       </button>
 
-                      <p className={`text-xs leading-relaxed line-clamp-2 ${theme.textMuted}`}>
-                        {product.description}
-                      </p>
+                      {/* Spring Heart Wishlist Toggle */}
+                      <motion.button
+                        type="button"
+                        whileTap={{ scale: 0.82 }}
+                        animate={isSaved ? { scale: [1, 1.24, 1] } : { scale: 1 }}
+                        transition={{ duration: 0.25 }}
+                        onClick={() => toggleWishlist(product.id)}
+                        aria-label={isSaved ? 'Remove from saved' : 'Save product'}
+                        className={`absolute top-3 right-3 w-9 h-9 rounded-full flex items-center justify-center border transition-colors cursor-pointer ${
+                          isSaved
+                            ? 'bg-rose-600 border-rose-600 text-white'
+                            : 'bg-white/90 border-black/10 text-[#181715] hover:bg-white'
+                        }`}
+                      >
+                        <Heart className={`w-4 h-4 ${isSaved ? 'fill-current' : ''}`} />
+                      </motion.button>
 
-                      {(variants.length > 1 || (product.stock > 0 && product.stock <= 5)) && (
-                        <div className={`flex items-center gap-3 text-[11px] mt-2.5 ${theme.textMuted}`}>
-                          {variants.length > 1 && <span>{variants.length} options</span>}
-                          {product.stock > 0 && product.stock <= 5 && (
-                            <span className="text-amber-600 font-medium">
-                              Only {product.stock} left
-                            </span>
-                          )}
-                        </div>
-                      )}
+                      {/* Hover Quick-Action Dock */}
+                      <div className="opacity-0 translate-y-2 group-hover:opacity-100 group-hover:translate-y-0 transition-all duration-200 absolute bottom-3 left-3 right-3 flex items-center justify-between gap-2 pointer-events-none group-hover:pointer-events-auto">
+                        <button
+                          type="button"
+                          onClick={() => toggleCompare(product.id)}
+                          className={`px-3 py-1.5 text-[11px] font-medium rounded-lg inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                            isComparing
+                              ? 'bg-emerald-600 text-white'
+                              : 'bg-black/80 text-white hover:bg-black'
+                          }`}
+                        >
+                          <ArrowLeftRight className="w-3 h-3" />
+                          <span>{isComparing ? 'Comparing' : 'Compare'}</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => openProductModal(product)}
+                          className="px-3 py-1.5 text-[11px] font-medium bg-black/80 hover:bg-black text-white rounded-lg cursor-pointer"
+                        >
+                          Quick View
+                        </button>
+                      </div>
                     </div>
 
-                    <div className="flex items-center justify-between gap-3 pt-3 border-t border-black/5">
-                      <div className="tabular-nums">
-                        <div className="flex items-baseline gap-2">
-                          <span className="text-[15px] font-semibold">
-                            {formatMoney(product.price, store.currency)}
+                    <div className="p-5 flex-1 flex flex-col justify-between gap-4">
+                      <div>
+                        <div className="flex items-center justify-between gap-2 text-xs mb-1.5">
+                          <span className={`uppercase tracking-wider ${theme.textMuted}`}>
+                            {product.category}
                           </span>
-                          {product.compareAtPrice > product.price && (
-                            <span className={`text-xs line-through ${theme.textMuted}`}>
-                              {formatMoney(product.compareAtPrice, store.currency)}
+                          {avgRating ? (
+                            <span className="inline-flex items-center gap-1 font-medium tabular-nums">
+                              <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
+                              <span>{avgRating}</span>
+                              <span className={theme.textMuted}>({stats?.count})</span>
                             </span>
-                          )}
+                          ) : product.badgeText ? (
+                            <span className={`font-medium ${theme.textMuted}`}>
+                              {product.badgeText}
+                            </span>
+                          ) : null}
                         </div>
-                        {discountPct > 0 && (
-                          <span className="text-[11px] text-emerald-600 font-medium">
-                            Save {discountPct}%
-                          </span>
+
+                        <button
+                          type="button"
+                          onClick={() => openProductModal(product)}
+                          className="text-left w-full cursor-pointer"
+                        >
+                          <h3 className={`text-base font-semibold leading-snug mb-1.5 ${theme.headingClass}`}>
+                            {product.name}
+                          </h3>
+                        </button>
+
+                        <p className={`text-xs leading-relaxed line-clamp-2 ${theme.textMuted}`}>
+                          {product.description}
+                        </p>
+
+                        {variants.length > 0 && (
+                          <div className="flex flex-wrap items-center gap-1.5 mt-3">
+                            {variants.slice(0, 4).map((opt) => {
+                              const selectedOpt = cardVariants[product.id] ?? variants[0];
+                              const activeOpt = selectedOpt === opt;
+                              return (
+                                <button
+                                  key={opt}
+                                  type="button"
+                                  onClick={() =>
+                                    setCardVariants((prev) => ({ ...prev, [product.id]: opt }))
+                                  }
+                                  className={`px-2 py-0.5 text-[10px] font-medium border transition-colors cursor-pointer ${theme.radiusButton} ${
+                                    activeOpt ? 'border-transparent' : `${theme.border} ${theme.surfaceBg} ${theme.textMuted}`
+                                  }`}
+                                  style={
+                                    activeOpt
+                                      ? { backgroundColor: store.accentColor, color: accentText }
+                                      : undefined
+                                  }
+                                >
+                                  {opt}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+
+                        {product.stock > 0 && product.stock <= 5 && (
+                          <p className="text-[11px] text-amber-600 font-medium mt-2">
+                            Only {product.stock} remaining
+                          </p>
                         )}
                       </div>
 
-                      <button
-                        type="button"
-                        disabled={product.stock <= 0}
-                        onClick={() => addToCart(product, 1)}
-                        className={`min-h-[40px] px-4 py-2 text-xs font-medium disabled:opacity-40 transition-opacity hover:opacity-90 whitespace-nowrap cursor-pointer ${theme.radiusButton}`}
-                        style={{ backgroundColor: store.accentColor, color: accentText }}
-                      >
-                        {product.stock <= 0
-                          ? 'Sold Out'
-                          : isJustAdded
-                            ? 'Added ✓'
-                            : 'Add to Bag'}
-                      </button>
+                      <div className={`flex items-center justify-between gap-3 pt-3 border-t ${theme.border}`}>
+                        <div className="tabular-nums">
+                          <div className="flex items-baseline gap-2">
+                            <span className="text-[15px] font-semibold">
+                              {formatMoney(product.price, store.currency)}
+                            </span>
+                            {product.compareAtPrice > product.price && (
+                              <span className={`text-xs line-through ${theme.textMuted}`}>
+                                {formatMoney(product.compareAtPrice, store.currency)}
+                              </span>
+                            )}
+                          </div>
+                          {discountPct > 0 && (
+                            <span className="text-[11px] text-emerald-600 font-medium">
+                              Save {discountPct}%
+                            </span>
+                          )}
+                        </div>
+
+                        <motion.button
+                          type="button"
+                          whileTap={{ scale: 0.94 }}
+                          disabled={product.stock <= 0}
+                          onClick={() =>
+                            addToCart(
+                              product,
+                              1,
+                              false,
+                              cardVariants[product.id] ?? variants[0] ?? undefined
+                            )
+                          }
+                          className={`min-h-[40px] px-4 py-2 text-xs font-medium disabled:opacity-40 transition-opacity hover:opacity-90 whitespace-nowrap cursor-pointer ${theme.radiusButton}`}
+                          style={{ backgroundColor: store.accentColor, color: accentText }}
+                        >
+                          {product.stock <= 0
+                            ? 'Sold Out'
+                            : isJustAdded
+                              ? 'Added ✓'
+                              : 'Add to Bag'}
+                        </motion.button>
+                      </div>
                     </div>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
+                  </motion.article>
+                );
+              })}
+            </AnimatePresence>
+          </motion.div>
         )}
       </section>
 
       {/* Brand Story / Craftsmanship Section */}
-      <section id="story" className="max-w-7xl mx-auto px-4 sm:px-6 py-10 space-y-8">
+      <motion.section
+        id="story"
+        initial={{ opacity: 0, y: 18 }}
+        whileInView={{ opacity: 1, y: 0 }}
+        viewport={{ once: true, amount: 0.15 }}
+        transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
+        className="max-w-7xl mx-auto px-4 sm:px-6 py-10 space-y-8"
+      >
         <div className={`border ${theme.border} ${theme.surfaceBg} ${theme.radiusCard} p-8 sm:p-14 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center`}>
           <div className="lg:col-span-5">
             <p className={`text-xs uppercase tracking-wider mb-2 ${theme.textMuted}`}>
@@ -1178,10 +1899,26 @@ export function LiveStorefront({
               {store.brandStoryHeadline}
             </h2>
           </div>
-          <div className="lg:col-span-7">
+          <div className="lg:col-span-7 space-y-5">
             <p className={`text-base leading-relaxed ${theme.textMuted}`}>
               {store.brandStoryBody}
             </p>
+            <div className={`grid grid-cols-1 sm:grid-cols-3 gap-4 pt-5 border-t ${theme.border} text-xs`}>
+              <div>
+                <p className={`text-[11px] uppercase tracking-wider ${theme.textMuted}`}>Customer Rating</p>
+                <p className="font-semibold mt-0.5 tabular-nums">
+                  {storeReviewSummary ? `${storeReviewSummary.avg} ★ (${storeReviewSummary.count} reviews)` : '5.0 ★ Verified Craft'}
+                </p>
+              </div>
+              <div>
+                <p className={`text-[11px] uppercase tracking-wider ${theme.textMuted}`}>Order Protection</p>
+                <p className="font-semibold mt-0.5">14-Day Return Window</p>
+              </div>
+              <div>
+                <p className={`text-[11px] uppercase tracking-wider ${theme.textMuted}`}>Welcome Offer</p>
+                <p className="font-semibold font-mono-tabular mt-0.5">Code: WELCOME10 (10% Off)</p>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -1190,7 +1927,7 @@ export function LiveStorefront({
           <div className={`lg:col-span-5 border ${theme.border} ${theme.cardBg} ${theme.radiusCard} p-7 flex flex-col justify-between`}>
             <div>
               <p className={`text-xs uppercase tracking-wider mb-2 ${theme.textMuted}`}>
-                Private Releases & Offers
+                Private Releases &amp; Offers
               </p>
               <h3 className={`text-xl font-semibold mb-2 ${theme.headingClass}`}>
                 Join the {store.brandName} list
@@ -1214,14 +1951,15 @@ export function LiveStorefront({
                     className={`w-full min-h-[44px] pl-10 pr-3.5 py-2 text-sm border ${theme.border} ${theme.pageBg} ${theme.radiusButton} focus:outline-none`}
                   />
                 </div>
-                <button
+                <motion.button
+                  whileTap={{ scale: 0.96 }}
                   type="submit"
                   disabled={newsletterBusy}
                   className={`min-h-[44px] px-5 py-2 text-xs font-semibold transition-opacity hover:opacity-90 disabled:opacity-50 whitespace-nowrap cursor-pointer ${theme.radiusButton}`}
                   style={{ backgroundColor: store.accentColor, color: accentText }}
                 >
                   {newsletterBusy ? 'Joining...' : 'Subscribe'}
-                </button>
+                </motion.button>
               </div>
               {newsletterState && (
                 <p
@@ -1240,7 +1978,7 @@ export function LiveStorefront({
               Store Information
             </p>
             <h3 className={`text-xl font-semibold mb-4 ${theme.headingClass}`}>
-              Shipping, Returns & Checkout
+              Shipping, Returns &amp; Checkout
             </h3>
 
             <div className={`divide-y ${theme.border}`}>
@@ -1255,388 +1993,856 @@ export function LiveStorefront({
                     >
                       <span>{item.q}</span>
                       <ChevronDown
-                        className={`w-4 h-4 shrink-0 transition-transform ${
+                        className={`w-4 h-4 shrink-0 transition-transform duration-200 ${
                           isOpen ? 'rotate-180' : ''
                         } ${theme.textMuted}`}
                       />
                     </button>
-                    {isOpen && (
-                      <p className={`text-xs leading-relaxed pt-1.5 pb-1 ${theme.textMuted}`}>
-                        {item.a}
-                      </p>
-                    )}
+                    <AnimatePresence initial={false}>
+                      {isOpen && (
+                        <motion.p
+                          initial={{ opacity: 0, height: 0 }}
+                          animate={{ opacity: 1, height: 'auto' }}
+                          exit={{ opacity: 0, height: 0 }}
+                          transition={{ duration: 0.18 }}
+                          className={`text-xs leading-relaxed pt-1.5 pb-1 overflow-hidden ${theme.textMuted}`}
+                        >
+                          {item.a}
+                        </motion.p>
+                      )}
+                    </AnimatePresence>
                   </div>
                 );
               })}
             </div>
           </div>
         </div>
-      </section>
+      </motion.section>
 
-      {/* Clean Footer */}
-      <footer className={`border-t ${theme.border} mt-8`}>
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 flex flex-col md:flex-row items-center justify-between gap-4 text-xs">
-          <div className="flex flex-wrap items-center justify-center gap-2.5">
-            <span className="font-semibold">{store.brandName}</span>
-            <span className={theme.textMuted}>·</span>
-            <span className={theme.textMuted}>{store.tagline}</span>
+      {/* 4-Column Commercial Storefront Footer */}
+      <footer className={`border-t ${theme.border} ${theme.surfaceBg} mt-12`}>
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-12 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-8 text-xs">
+          <div className="lg:col-span-4 space-y-3">
+            <div className="flex items-center gap-2.5">
+              <BrandMark
+                logoType={store.logoType}
+                logoIcon={store.logoIcon}
+                logoUrl={store.logoUrl}
+                accentColor={store.accentColor}
+                brandName={store.brandName}
+                size="sm"
+              />
+              <span className={`text-base font-semibold ${theme.headingClass}`}>
+                {store.brandName}
+              </span>
+            </div>
+            <p className={`leading-relaxed max-w-xs ${theme.textMuted}`}>
+              {store.tagline}
+            </p>
+            <p className={`font-mono-tabular ${theme.textMuted}`}>
+              Currency: {store.currency} · Tracked Dispatch Worldwide
+            </p>
           </div>
 
-          <div className={`flex flex-wrap items-center justify-center gap-5 ${theme.textMuted}`}>
-            <button
-              type="button"
-              onClick={() => {
-                setTrackError('');
-                setTrackOpen(true);
-              }}
-              className="hover:underline cursor-pointer"
-            >
-              Track Order
-            </button>
-            <button
-              type="button"
-              onClick={() => setPolicyModalTab('shipping')}
-              className="hover:underline cursor-pointer"
-            >
-              Shipping &amp; Returns
-            </button>
-            <button
-              type="button"
-              onClick={() => setPolicyModalTab('privacy')}
-              className="hover:underline cursor-pointer"
-            >
-              Privacy Policy
-            </button>
-            {store.features.whatsappSupport && whatsappHref && (
-              <a
-                href={whatsappHref}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 hover:underline"
-              >
-                <MessageCircle className="w-3.5 h-3.5" />
-                <span>WhatsApp Support</span>
-              </a>
-            )}
-            <span>© {new Date().getFullYear()} {store.brandName}</span>
+          <div className="lg:col-span-2 space-y-2.5">
+            <p className="font-semibold uppercase tracking-wider text-[11px]">Shop</p>
+            <ul className={`space-y-2 ${theme.textMuted}`}>
+              <li>
+                <a
+                  href="#catalog"
+                  onClick={() => {
+                    setShowSavedOnly(false);
+                    setOnSaleOnly(false);
+                    setSelectedCategory('All');
+                  }}
+                  className="hover:underline"
+                >
+                  All Products
+                </a>
+              </li>
+              <li>
+                <a
+                  href="#catalog"
+                  onClick={() => {
+                    setShowSavedOnly(false);
+                    setOnSaleOnly(true);
+                  }}
+                  className="hover:underline"
+                >
+                  Special Offers
+                </a>
+              </li>
+              <li>
+                <a
+                  href="#catalog"
+                  onClick={() => {
+                    setShowSavedOnly(true);
+                  }}
+                  className="hover:underline"
+                >
+                  Saved Items ({wishlistProducts.length})
+                </a>
+              </li>
+              <li>
+                <a href="#story" className="hover:underline">
+                  Brand Story
+                </a>
+              </li>
+            </ul>
+          </div>
+
+          <div className="lg:col-span-3 space-y-2.5">
+            <p className="font-semibold uppercase tracking-wider text-[11px]">Customer Care</p>
+            <ul className={`space-y-2 ${theme.textMuted}`}>
+              <li>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTrackError('');
+                    setTrackOpen(true);
+                  }}
+                  className="hover:underline cursor-pointer"
+                >
+                  Track Your Order
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={() => setPolicyModalTab('shipping')}
+                  className="hover:underline cursor-pointer"
+                >
+                  Shipping &amp; Delivery
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={() => setPolicyModalTab('returns')}
+                  className="hover:underline cursor-pointer"
+                >
+                  14-Day Returns &amp; Exchanges
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={() => setPolicyModalTab('privacy')}
+                  className="hover:underline cursor-pointer"
+                >
+                  Privacy &amp; Terms
+                </button>
+              </li>
+              {store.features.whatsappSupport && whatsappHref && (
+                <li>
+                  <a
+                    href={whatsappHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 hover:underline"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5" />
+                    <span>WhatsApp Support</span>
+                  </a>
+                </li>
+              )}
+            </ul>
+          </div>
+
+          <div className="lg:col-span-3 space-y-3">
+            <p className="font-semibold uppercase tracking-wider text-[11px]">
+              Accepted Payments &amp; Security
+            </p>
+            <div className="flex flex-wrap gap-1.5 font-mono-tabular text-[10px] font-semibold">
+              {['VISA', 'MASTERCARD', 'AMEX', ...(store.features.expressCheckout ? ['EXPRESS'] : []), 'COD'].map(
+                (label) => (
+                  <span
+                    key={label}
+                    className={`px-2.5 py-1 border ${theme.border} ${theme.cardBg} ${theme.radiusButton}`}
+                  >
+                    {label}
+                  </span>
+                )
+              )}
+            </div>
+            <p className={`inline-flex items-center gap-1.5 ${theme.textMuted}`}>
+              <Lock className="w-3.5 h-3.5" />
+              <span>SSL Encrypted Commercial Checkout</span>
+            </p>
+          </div>
+        </div>
+
+        <div className={`border-t ${theme.border}`}>
+          <div className={`max-w-7xl mx-auto px-4 sm:px-6 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] ${theme.textMuted}`}>
+            <span>© {new Date().getFullYear()} {store.brandName}. All rights reserved.</span>
+            <span>Direct-to-Consumer Storefront</span>
           </div>
         </div>
       </footer>
 
-      {/* Product Detail Modal */}
-      {selectedProduct && (
-        <div
-          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-[2px] flex items-end sm:items-center justify-center sm:p-4"
-          role="dialog"
-          aria-modal="true"
-        >
+      {/* Non-Blocking Floating Cart Toast Notification */}
+      <AnimatePresence>
+        {bagToast && !cartOpen && (
           <motion.div
-            initial={{ opacity: 0, scale: 0.98, y: 10 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-            className={`${theme.cardBg} ${theme.textPrimary} border ${theme.border} rounded-t-3xl sm:rounded-2xl max-w-4xl w-full max-h-[92vh] overflow-y-auto shadow-2xl grid grid-cols-1 md:grid-cols-2`}
+            initial={{ opacity: 0, y: 20, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 12, scale: 0.96 }}
+            transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+            className="fixed bottom-5 left-1/2 -translate-x-1/2 z-40 max-w-sm w-[92vw] bg-[#0D1016] text-white border border-white/15 rounded-2xl px-4 py-3 shadow-2xl flex items-center justify-between gap-3"
           >
-            <div className="aspect-[4/3] md:aspect-auto md:h-full bg-stone-100 relative">
-              <ProductVisual
-                src={selectedProduct.imageUrl}
-                alt={selectedProduct.name}
-                title={selectedProduct.name}
-                isDark={theme.isDark}
-                className="w-full h-full object-cover"
-              />
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-emerald-400">Added to Shopping Bag</p>
+              <p className="text-xs text-slate-300 truncate">
+                {bagToast.name} · <span className="font-mono-tabular">{bagToast.price}</span>
+              </p>
             </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  setBagToast(null);
+                  setDrawerTab('bag');
+                  setCheckoutStep('bag');
+                  setCartOpen(true);
+                }}
+                className="min-h-[34px] px-3 py-1.5 text-xs font-semibold bg-white text-[#0D1016] rounded-xl hover:bg-slate-100 cursor-pointer"
+              >
+                View Bag ({cartCount})
+              </button>
+              <button
+                type="button"
+                onClick={() => setBagToast(null)}
+                aria-label="Dismiss notification"
+                className="p-1 text-slate-400 hover:text-white cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
-            <div className="p-6 sm:p-8 flex flex-col justify-between gap-6">
-              <div>
-                <div className="flex items-center justify-between gap-3 mb-3">
-                  <span className={`text-xs uppercase tracking-wider truncate ${theme.textMuted}`}>
-                    {selectedProduct.category} · {selectedProduct.sku}
-                  </span>
-                  <div className="flex items-center gap-1 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => toggleWishlist(selectedProduct.id)}
-                      aria-label="Toggle wishlist"
-                      className={`min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg hover:opacity-75 cursor-pointer ${
-                        wishlistIds.includes(selectedProduct.id) ? 'text-rose-600' : theme.textMuted
-                      }`}
-                    >
-                      <Heart
-                        className={`w-4 h-4 ${
-                          wishlistIds.includes(selectedProduct.id) ? 'fill-current' : ''
-                        }`}
-                      />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        try {
-                          const shareUrl = `${getStorePublicUrl(store.slug)}?product=${selectedProduct.id}`;
-                          await navigator.clipboard.writeText(shareUrl);
-                          setCopiedProductLink(true);
-                          setTimeout(() => setCopiedProductLink(false), 2000);
-                        } catch {
-                          // ignore
-                        }
-                      }}
-                      aria-label="Copy product link"
-                      className={`min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg ${theme.textMuted} hover:opacity-75 cursor-pointer`}
-                    >
-                      {copiedProductLink ? (
-                        <Check className="w-4 h-4 text-emerald-600" />
-                      ) : (
-                        <Share2 className="w-4 h-4" />
-                      )}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setSelectedProduct(null)}
-                      aria-label="Close product details"
-                      className={`min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg ${theme.textMuted} hover:opacity-75 cursor-pointer`}
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
-                  </div>
+      {/* Compare Bar Dock */}
+      <AnimatePresence>
+        {compareProducts.length > 0 && !bagToast && !cartOpen && (
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 20 }}
+            transition={{ duration: 0.2 }}
+            className="fixed bottom-5 left-1/2 -translate-x-1/2 z-40 max-w-md w-[92vw] bg-[#0D1016] text-white border border-white/15 rounded-2xl px-4 py-3 shadow-2xl flex items-center justify-between gap-3"
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              <ArrowLeftRight className="w-4 h-4 text-emerald-400 shrink-0" />
+              <span className="text-xs font-medium truncate">
+                Comparing {compareProducts.length} of 3 products
+              </span>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setCompareIds([])}
+                className="text-xs text-slate-400 hover:text-white px-2 py-1 cursor-pointer"
+              >
+                Clear
+              </button>
+              <button
+                type="button"
+                onClick={() => setCompareModalOpen(true)}
+                className="min-h-[34px] px-3.5 py-1.5 text-xs font-semibold bg-white text-[#0D1016] rounded-xl hover:bg-slate-100 cursor-pointer"
+              >
+                Compare Now
+              </button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Smooth Floating Back-to-Top Button */}
+      <AnimatePresence>
+        {showBackToTop && !cartOpen && (
+          <motion.button
+            type="button"
+            initial={{ opacity: 0, scale: 0.85 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.85 }}
+            whileHover={{ y: -2 }}
+            whileTap={{ scale: 0.94 }}
+            onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+            aria-label="Scroll to top"
+            className={`hidden sm:flex fixed bottom-6 right-6 z-30 w-11 h-11 rounded-full items-center justify-center border ${theme.border} ${theme.cardBg} shadow-lg cursor-pointer`}
+          >
+            <ArrowUp className="w-4 h-4" />
+          </motion.button>
+        )}
+      </AnimatePresence>
+
+      {/* Product Detail Modal (with Optical Zoom Lens, Variant Pills, Reviews & Recently Viewed) */}
+      <AnimatePresence>
+        {selectedProduct && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.16 }}
+            className="fixed inset-0 z-50 bg-black/55 backdrop-blur-[2px] flex items-end sm:items-center justify-center sm:p-4"
+            role="dialog"
+            aria-modal="true"
+          >
+            <motion.div
+              initial={{ opacity: 0, scale: 0.97, y: 12 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.97, y: 10 }}
+              transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+              className={`${theme.cardBg} ${theme.textPrimary} border ${theme.border} rounded-t-3xl sm:rounded-2xl max-w-4xl w-full max-h-[92vh] overflow-y-auto shadow-2xl grid grid-cols-1 md:grid-cols-2`}
+            >
+              {/* Optical Cursor Zoom Gallery */}
+              <div
+                onClick={() => setZoomActive((z) => !z)}
+                onMouseMove={(e) => {
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  setZoomOrigin({
+                    x: ((e.clientX - rect.left) / rect.width) * 100,
+                    y: ((e.clientY - rect.top) / rect.height) * 100,
+                  });
+                }}
+                onMouseLeave={() => setZoomActive(false)}
+                className="aspect-[4/3] md:aspect-auto md:h-full bg-stone-100 relative overflow-hidden cursor-zoom-in"
+                title="Click or move cursor to inspect details"
+              >
+                <div
+                  className="w-full h-full transition-transform duration-300 ease-out"
+                  style={{
+                    transform: zoomActive ? 'scale(1.65)' : 'scale(1)',
+                    transformOrigin: `${zoomOrigin.x}% ${zoomOrigin.y}%`,
+                  }}
+                >
+                  <ProductVisual
+                    src={selectedProduct.imageUrl}
+                    alt={selectedProduct.name}
+                    title={selectedProduct.name}
+                    isDark={theme.isDark}
+                    className="w-full h-full object-cover"
+                  />
                 </div>
+                <span className="pointer-events-none absolute bottom-3 left-3 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-black/75 text-white text-[11px] font-medium">
+                  <ZoomIn className="w-3 h-3" />
+                  <span>{zoomActive ? 'Click to Reset Zoom' : 'Hover or Click to Zoom'}</span>
+                </span>
+              </div>
 
-                <h2 className={`text-2xl font-semibold mb-2 ${theme.headingClass}`}>
-                  {selectedProduct.name}
-                </h2>
-
-                <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-                  <div className="flex items-baseline gap-2.5 tabular-nums">
-                    <span className="text-xl font-semibold">
-                      {formatMoney(selectedProduct.price, store.currency)}
+              <div className="p-6 sm:p-8 flex flex-col justify-between gap-6">
+                <div>
+                  <div className="flex items-center justify-between gap-3 mb-3">
+                    <span className={`text-xs uppercase tracking-wider truncate ${theme.textMuted}`}>
+                      {selectedProduct.category} · {selectedProduct.sku}
                     </span>
-                    {selectedProduct.compareAtPrice > selectedProduct.price && (
-                      <span className={`text-sm line-through ${theme.textMuted}`}>
-                        {formatMoney(selectedProduct.compareAtPrice, store.currency)}
+                    <div className="flex items-center gap-1 shrink-0">
+                      <motion.button
+                        whileTap={{ scale: 0.85 }}
+                        type="button"
+                        onClick={() => toggleWishlist(selectedProduct.id)}
+                        aria-label="Toggle wishlist"
+                        className={`min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg hover:opacity-75 cursor-pointer ${
+                          wishlistIds.includes(selectedProduct.id) ? 'text-rose-600' : theme.textMuted
+                        }`}
+                      >
+                        <Heart
+                          className={`w-4 h-4 ${
+                            wishlistIds.includes(selectedProduct.id) ? 'fill-current' : ''
+                          }`}
+                        />
+                      </motion.button>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          try {
+                            const shareUrl = `${getStorePublicUrl(store.slug)}?product=${selectedProduct.id}`;
+                            await navigator.clipboard.writeText(shareUrl);
+                            setCopiedProductLink(true);
+                            setTimeout(() => setCopiedProductLink(false), 2000);
+                          } catch {
+                            // ignore
+                          }
+                        }}
+                        aria-label="Copy product link"
+                        className={`min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg ${theme.textMuted} hover:opacity-75 cursor-pointer`}
+                      >
+                        {copiedProductLink ? (
+                          <Check className="w-4 h-4 text-emerald-600" />
+                        ) : (
+                          <Share2 className="w-4 h-4" />
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedProduct(null)}
+                        aria-label="Close product details"
+                        className={`min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg ${theme.textMuted} hover:opacity-75 cursor-pointer`}
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+
+                  <h2 className={`text-2xl font-semibold mb-2 ${theme.headingClass}`}>
+                    {selectedProduct.name}
+                  </h2>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+                    <div className="flex items-baseline gap-2.5 tabular-nums">
+                      <span className="text-xl font-semibold">
+                        {formatMoney(selectedProduct.price, store.currency)}
                       </span>
+                      {selectedProduct.compareAtPrice > selectedProduct.price && (
+                        <span className={`text-sm line-through ${theme.textMuted}`}>
+                          {formatMoney(selectedProduct.compareAtPrice, store.currency)}
+                        </span>
+                      )}
+                    </div>
+
+                    {selectedProductStats ? (
+                      <span className="inline-flex items-center gap-1 text-xs font-medium tabular-nums">
+                        <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
+                        <span>
+                          {(selectedProductStats.sum / selectedProductStats.count).toFixed(1)} ·{' '}
+                          {selectedProductStats.count}{' '}
+                          {selectedProductStats.count === 1 ? 'review' : 'reviews'}
+                        </span>
+                      </span>
+                    ) : (
+                      <span className={`text-xs ${theme.textMuted}`}>No reviews yet</span>
                     )}
                   </div>
 
-                  {selectedProductStats ? (
-                    <span className="inline-flex items-center gap-1 text-xs font-medium tabular-nums">
-                      <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
-                      <span>
-                        {(selectedProductStats.sum / selectedProductStats.count).toFixed(1)} ·{' '}
-                        {selectedProductStats.count}{' '}
-                        {selectedProductStats.count === 1 ? 'review' : 'reviews'}
+                  <p className={`text-sm leading-relaxed mb-5 ${theme.textMuted}`}>
+                    {selectedProduct.description}
+                  </p>
+
+                  {selectedProductVariants.length > 0 && (
+                    <div className="mb-5">
+                      <p className={`text-xs font-medium uppercase tracking-wider mb-2 ${theme.textMuted}`}>
+                        Select Option
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        {selectedProductVariants.map((variant) => {
+                          const active = pdpVariant === variant;
+                          return (
+                            <motion.button
+                              whileTap={{ scale: 0.95 }}
+                              key={variant}
+                              type="button"
+                              onClick={() => setPdpVariant(variant)}
+                              className={`min-h-[38px] px-3.5 py-1.5 text-xs font-medium border transition-colors cursor-pointer ${theme.radiusButton} ${
+                                active ? 'border-transparent' : `${theme.border} ${theme.pageBg}`
+                              }`}
+                              style={
+                                active
+                                  ? { backgroundColor: store.accentColor, color: accentText }
+                                  : undefined
+                              }
+                            >
+                              {variant}
+                            </motion.button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  <div className={`text-xs space-y-2 ${theme.textMuted}`}>
+                    <p>
+                      Availability:{' '}
+                      <span className="font-medium">
+                        {selectedProduct.stock > 0
+                          ? selectedProduct.stock <= 5
+                            ? `Low Stock (${selectedProduct.stock} remaining)`
+                            : `In Stock (${selectedProduct.stock} ready to ship)`
+                          : 'Out of stock'}
                       </span>
-                    </span>
-                  ) : (
-                    <span className={`text-xs ${theme.textMuted}`}>No reviews yet</span>
+                    </p>
+                    <p className="inline-flex items-center gap-1.5">
+                      <Clock className="w-3.5 h-3.5 shrink-0" />
+                      <span>Dispatches within 24h · Est. delivery {estArrivalLabel}</span>
+                    </p>
+                  </div>
+
+                  {/* Interactive Specs / Delivery / Size & Care Tabs */}
+                  <div className={`mt-4 border ${theme.border} ${theme.surfaceBg} ${theme.radiusCard} overflow-hidden`}>
+                    <div className={`grid grid-cols-3 border-b ${theme.border} text-[11px] font-medium`}>
+                      {(
+                        [
+                          ['specs', 'Details & Specs'],
+                          ['delivery', 'Delivery'],
+                          ['care', 'Fit & Returns'],
+                        ] as const
+                      ).map(([tabKey, tabLabel]) => (
+                        <button
+                          key={tabKey}
+                          type="button"
+                          onClick={() => setPdpInfoTab(tabKey)}
+                          className={`py-2 border-b-2 transition-colors cursor-pointer ${
+                            pdpInfoTab === tabKey
+                              ? 'border-current font-semibold'
+                              : `border-transparent ${theme.textMuted}`
+                          }`}
+                        >
+                          {tabLabel}
+                        </button>
+                      ))}
+                    </div>
+                    <div className={`p-3.5 text-xs leading-relaxed ${theme.textMuted}`}>
+                      {pdpInfoTab === 'specs' && (
+                        <p>
+                          SKU <span className="font-mono-tabular">{selectedProduct.sku}</span> · Curated under{' '}
+                          <strong>{selectedProduct.category}</strong> by {store.brandName}.{' '}
+                          {selectedProductVariants.length > 0
+                            ? `Available finishes/sizes: ${selectedProductVariants.join(', ')}.`
+                            : 'Single flagship studio edition.'}
+                        </p>
+                      )}
+                      {pdpInfoTab === 'delivery' && (
+                        <p>
+                          Standard courier arrives in 3–6 days (free over{' '}
+                          {formatMoney(freeShippingThreshold, store.currency)}). Express Priority Courier delivers in 1–2 days ({estArrivalLabel}).
+                        </p>
+                      )}
+                      {pdpInfoTab === 'care' && (
+                        <p>
+                          True-to-spec sizing and quality inspection prior to dispatch. Eligible for hassle-free 14-day return or size exchange.
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="space-y-2.5 pt-4 border-t border-black/10">
+                  <div className="flex items-center gap-3">
+                    <div className={`inline-flex items-center border ${theme.border} ${theme.radiusButton}`}>
+                      <button
+                        type="button"
+                        onClick={() => setPdpQuantity((q) => Math.max(1, q - 1))}
+                        className="min-h-[44px] min-w-[40px] flex items-center justify-center hover:opacity-70 cursor-pointer"
+                        aria-label="Decrease quantity"
+                      >
+                        <Minus className="w-3.5 h-3.5" />
+                      </button>
+                      <span className="px-3 text-sm font-mono-tabular">{pdpQuantity}</span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPdpQuantity((q) => Math.min(selectedProduct.stock || 99, q + 1))
+                        }
+                        className="min-h-[44px] min-w-[40px] flex items-center justify-center hover:opacity-70 cursor-pointer"
+                        aria-label="Increase quantity"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+
+                    <motion.button
+                      whileTap={{ scale: 0.97 }}
+                      type="button"
+                      disabled={selectedProduct.stock <= 0}
+                      onClick={() => {
+                        addToCart(selectedProduct, pdpQuantity, false, pdpVariant || undefined);
+                        setSelectedProduct(null);
+                      }}
+                      className={`min-h-[44px] flex-1 py-2.5 px-5 text-sm font-medium disabled:opacity-40 transition-opacity hover:opacity-90 cursor-pointer ${theme.radiusButton}`}
+                      style={{ backgroundColor: store.accentColor, color: accentText }}
+                    >
+                      {selectedProduct.stock > 0 ? 'Add to Bag' : 'Out of Stock'}
+                    </motion.button>
+                  </div>
+
+                  {selectedProduct.stock > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        addToCart(selectedProduct, pdpQuantity, true, pdpVariant || undefined);
+                        setSelectedProduct(null);
+                      }}
+                      className={`w-full min-h-[44px] py-2.5 px-5 text-xs font-semibold border ${theme.border} hover:opacity-80 transition-opacity cursor-pointer ${theme.radiusButton}`}
+                    >
+                      Buy Now · Express Checkout
+                    </button>
+                  )}
+
+                  {store.features.whatsappSupport && store.whatsappNumber && (
+                    <a
+                      href={`https://wa.me/${store.whatsappNumber.replace(/[^0-9]/g, '')}?text=${encodeURIComponent(
+                        `Hi ${store.brandName}, I have a question about ${selectedProduct.name} (${selectedProduct.sku}).`
+                      )}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={`w-full min-h-[40px] inline-flex items-center justify-center gap-1.5 py-2 px-4 text-xs ${theme.textMuted} hover:underline`}
+                    >
+                      <MessageCircle className="w-3.5 h-3.5" />
+                      <span>Ask a question about this item on WhatsApp</span>
+                    </a>
                   )}
                 </div>
 
-                <p className={`text-sm leading-relaxed mb-5 ${theme.textMuted}`}>
-                  {selectedProduct.description}
-                </p>
-
-                {selectedProductVariants.length > 0 && (
-                  <div className="mb-5">
-                    <p className={`text-xs font-medium uppercase tracking-wider mb-2 ${theme.textMuted}`}>
-                      Select Option
-                    </p>
-                    <div className="flex flex-wrap gap-2">
-                      {selectedProductVariants.map((variant) => {
-                        const active = pdpVariant === variant;
-                        return (
-                          <button
-                            key={variant}
-                            type="button"
-                            onClick={() => setPdpVariant(variant)}
-                            className={`min-h-[38px] px-3.5 py-1.5 text-xs font-medium border transition-colors cursor-pointer ${theme.radiusButton} ${
-                              active ? 'border-transparent' : `${theme.border} ${theme.pageBg}`
-                            }`}
-                            style={
-                              active
-                                ? { backgroundColor: store.accentColor, color: accentText }
-                                : undefined
-                            }
-                          >
-                            {variant}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
-
-                <div className={`text-xs space-y-1.5 ${theme.textMuted}`}>
-                  <p>
-                    Availability:{' '}
-                    <span className="font-medium">
-                      {selectedProduct.stock > 0
-                        ? selectedProduct.stock <= 5
-                          ? `Low Stock (${selectedProduct.stock} remaining)`
-                          : `In Stock (${selectedProduct.stock} ready to ship)`
-                        : 'Out of stock'}
-                    </span>
-                  </p>
-                  <p>Dispatch: Ships within 24–48 hours with live tracking</p>
-                </div>
-              </div>
-
-              <div className="space-y-2.5 pt-4 border-t border-black/10">
-                <div className="flex items-center gap-3">
-                  <div className={`inline-flex items-center border ${theme.border} ${theme.radiusButton}`}>
+                {/* Verified Customer Reviews inside PDP */}
+                <div className={`pt-4 border-t ${theme.border} space-y-3`}>
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-xs font-semibold uppercase tracking-wider">
+                      Customer Reviews ({selectedProductReviews.length})
+                    </h3>
                     <button
                       type="button"
-                      onClick={() => setPdpQuantity((q) => Math.max(1, q - 1))}
-                      className="min-h-[44px] min-w-[40px] flex items-center justify-center hover:opacity-70 cursor-pointer"
-                      aria-label="Decrease quantity"
+                      onClick={() => setReviewFormOpen((v) => !v)}
+                      className="text-xs font-medium underline underline-offset-4 cursor-pointer"
                     >
-                      <Minus className="w-3.5 h-3.5" />
-                    </button>
-                    <span className="px-3 text-sm font-mono-tabular">{pdpQuantity}</span>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setPdpQuantity((q) => Math.min(selectedProduct.stock || 99, q + 1))
-                      }
-                      className="min-h-[44px] min-w-[40px] flex items-center justify-center hover:opacity-70 cursor-pointer"
-                      aria-label="Increase quantity"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
+                      {reviewFormOpen ? 'Cancel' : 'Write a Review'}
                     </button>
                   </div>
 
-                  <button
-                    type="button"
-                    disabled={selectedProduct.stock <= 0}
-                    onClick={() => {
-                      addToCart(selectedProduct, pdpQuantity, false, pdpVariant || undefined);
-                      setSelectedProduct(null);
-                    }}
-                    className={`min-h-[44px] flex-1 py-2.5 px-5 text-sm font-medium disabled:opacity-40 transition-opacity hover:opacity-90 cursor-pointer ${theme.radiusButton}`}
-                    style={{ backgroundColor: store.accentColor, color: accentText }}
-                  >
-                    {selectedProduct.stock > 0 ? 'Add to Bag' : 'Out of Stock'}
-                  </button>
-                </div>
+                  {reviewNotice && <p className="text-xs text-emerald-600">{reviewNotice}</p>}
 
-                {selectedProduct.stock > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      addToCart(selectedProduct, pdpQuantity, true, pdpVariant || undefined);
-                      setSelectedProduct(null);
-                    }}
-                    className={`w-full min-h-[44px] py-2.5 px-5 text-xs font-semibold border ${theme.border} hover:opacity-80 transition-opacity cursor-pointer ${theme.radiusButton}`}
-                  >
-                    Buy Now · Express Checkout
-                  </button>
-                )}
-              </div>
-
-              {/* Verified Customer Reviews inside PDP */}
-              <div className={`pt-4 border-t ${theme.border} space-y-3`}>
-                <div className="flex items-center justify-between">
-                  <h3 className="text-xs font-semibold uppercase tracking-wider">
-                    Customer Reviews ({selectedProductReviews.length})
-                  </h3>
-                  <button
-                    type="button"
-                    onClick={() => setReviewFormOpen((v) => !v)}
-                    className="text-xs font-medium underline underline-offset-4 cursor-pointer"
-                  >
-                    {reviewFormOpen ? 'Cancel' : 'Write a Review'}
-                  </button>
-                </div>
-
-                {reviewNotice && (
-                  <p className="text-xs text-emerald-600">{reviewNotice}</p>
-                )}
-
-                {reviewFormOpen && (
-                  <form
-                    onSubmit={handleSubmitReview}
-                    className={`p-3.5 border ${theme.border} ${theme.surfaceBg} ${theme.radiusCard} space-y-2.5 text-xs`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span>Your Rating</span>
-                      <div className="flex items-center gap-1">
-                        {[1, 2, 3, 4, 5].map((star) => (
-                          <button
-                            key={star}
-                            type="button"
-                            onClick={() => setReviewRating(star)}
-                            className="p-0.5 cursor-pointer"
-                            aria-label={`${star} stars`}
-                          >
-                            <Star
-                              className={`w-4 h-4 ${
-                                star <= reviewRating
-                                  ? 'fill-amber-400 text-amber-400'
-                                  : theme.textMuted
-                              }`}
-                            />
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                    <input
-                      type="text"
-                      required
-                      value={reviewAuthor}
-                      onChange={(e) => setReviewAuthor(e.target.value)}
-                      placeholder="Your name"
-                      className={`w-full min-h-[38px] px-3 py-1.5 border ${theme.border} ${theme.cardBg} ${theme.radiusButton}`}
-                    />
-                    <input
-                      type="text"
-                      required
-                      value={reviewTitle}
-                      onChange={(e) => setReviewTitle(e.target.value)}
-                      placeholder="Review headline"
-                      className={`w-full min-h-[38px] px-3 py-1.5 border ${theme.border} ${theme.cardBg} ${theme.radiusButton}`}
-                    />
-                    <textarea
-                      required
-                      rows={2}
-                      value={reviewComment}
-                      onChange={(e) => setReviewComment(e.target.value)}
-                      placeholder="How was the fit, materials, and delivery?"
-                      className={`w-full px-3 py-2 border ${theme.border} ${theme.cardBg} ${theme.radiusButton} resize-none`}
-                    />
-                    <button
-                      type="submit"
-                      disabled={submittingReview}
-                      className={`w-full min-h-[38px] px-4 py-2 font-semibold disabled:opacity-50 cursor-pointer ${theme.radiusButton}`}
-                      style={{ backgroundColor: store.accentColor, color: accentText }}
+                  {reviewFormOpen && (
+                    <form
+                      onSubmit={handleSubmitReview}
+                      className={`p-3.5 border ${theme.border} ${theme.surfaceBg} ${theme.radiusCard} space-y-2.5 text-xs`}
                     >
-                      {submittingReview ? 'Posting...' : 'Post Review'}
-                    </button>
-                  </form>
-                )}
-
-                {selectedProductReviews.length > 0 && (
-                  <div className="space-y-2.5 max-h-48 overflow-y-auto pr-1">
-                    {selectedProductReviews.map((rev) => (
-                      <div
-                        key={rev.id}
-                        className={`p-3 border ${theme.border} ${theme.surfaceBg} ${theme.radiusCard} text-xs space-y-1`}
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-semibold">{rev.title}</span>
-                          <span className="inline-flex items-center gap-0.5 text-amber-500">
-                            {Array.from({ length: rev.rating }).map((_, idx) => (
-                              <Star key={idx} className="w-3 h-3 fill-current" />
-                            ))}
-                          </span>
+                      <div className="flex items-center justify-between gap-2">
+                        <span>Your Rating</span>
+                        <div className="flex items-center gap-1">
+                          {[1, 2, 3, 4, 5].map((star) => (
+                            <button
+                              key={star}
+                              type="button"
+                              onClick={() => setReviewRating(star)}
+                              className="p-0.5 cursor-pointer"
+                              aria-label={`${star} stars`}
+                            >
+                              <Star
+                                className={`w-4 h-4 ${
+                                  star <= reviewRating
+                                    ? 'fill-amber-400 text-amber-400'
+                                    : theme.textMuted
+                                }`}
+                              />
+                            </button>
+                          ))}
                         </div>
-                        <p className={theme.textMuted}>{rev.comment}</p>
-                        <p className={`text-[11px] ${theme.textMuted}`}>— {rev.authorName}</p>
                       </div>
-                    ))}
+                      <input
+                        type="text"
+                        required
+                        value={reviewAuthor}
+                        onChange={(e) => setReviewAuthor(e.target.value)}
+                        placeholder="Your name"
+                        className={`w-full min-h-[38px] px-3 py-1.5 border ${theme.border} ${theme.cardBg} ${theme.radiusButton}`}
+                      />
+                      <input
+                        type="text"
+                        required
+                        value={reviewTitle}
+                        onChange={(e) => setReviewTitle(e.target.value)}
+                        placeholder="Review headline"
+                        className={`w-full min-h-[38px] px-3 py-1.5 border ${theme.border} ${theme.cardBg} ${theme.radiusButton}`}
+                      />
+                      <textarea
+                        required
+                        rows={2}
+                        value={reviewComment}
+                        onChange={(e) => setReviewComment(e.target.value)}
+                        placeholder="How was the fit, materials, and delivery?"
+                        className={`w-full px-3 py-2 border ${theme.border} ${theme.cardBg} ${theme.radiusButton} resize-none`}
+                      />
+                      <button
+                        type="submit"
+                        disabled={submittingReview}
+                        className={`w-full min-h-[38px] px-4 py-2 font-semibold disabled:opacity-50 cursor-pointer ${theme.radiusButton}`}
+                        style={{ backgroundColor: store.accentColor, color: accentText }}
+                      >
+                        {submittingReview ? 'Posting...' : 'Post Review'}
+                      </button>
+                    </form>
+                  )}
+
+                  {selectedProductReviews.length > 0 && (
+                    <div className="space-y-2.5 max-h-40 overflow-y-auto pr-1">
+                      {selectedProductReviews.map((rev) => (
+                        <div
+                          key={rev.id}
+                          className={`p-3 border ${theme.border} ${theme.surfaceBg} ${theme.radiusCard} text-xs space-y-1`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-semibold">{rev.title}</span>
+                            <span className="inline-flex items-center gap-0.5 text-amber-500">
+                              {Array.from({ length: rev.rating }).map((_, idx) => (
+                                <Star key={idx} className="w-3 h-3 fill-current" />
+                              ))}
+                            </span>
+                          </div>
+                          <p className={theme.textMuted}>{rev.comment}</p>
+                          <p className={`text-[11px] ${theme.textMuted}`}>— {rev.authorName}</p>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* Recently Viewed Switcher */}
+                {recentlyViewedProducts.length > 0 && (
+                  <div className={`pt-4 border-t ${theme.border} space-y-2.5`}>
+                    <p className={`text-[11px] uppercase tracking-wider font-medium ${theme.textMuted}`}>
+                      Recently Viewed
+                    </p>
+                    <div className="grid grid-cols-3 gap-2">
+                      {recentlyViewedProducts.map((recent) => (
+                        <button
+                          key={recent.id}
+                          type="button"
+                          onClick={() => openProductModal(recent)}
+                          className={`text-left border ${theme.border} ${theme.surfaceBg} ${theme.radiusCard} p-1.5 hover:opacity-80 cursor-pointer`}
+                        >
+                          <div className="aspect-[4/3] rounded-sm overflow-hidden bg-stone-100 mb-1">
+                            <ProductVisual
+                              src={recent.imageUrl}
+                              alt={recent.name}
+                              title={recent.name}
+                              isDark={theme.isDark}
+                              className="w-full h-full object-cover"
+                            />
+                          </div>
+                          <p className="text-[11px] font-medium truncate">{recent.name}</p>
+                          <p className={`text-[10px] font-mono-tabular ${theme.textMuted}`}>
+                            {formatMoney(recent.price, store.currency)}
+                          </p>
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 )}
               </div>
-            </div>
+            </motion.div>
           </motion.div>
-        </div>
-      )}
+        )}
+      </AnimatePresence>
+
+      {/* Side-by-Side Product Comparison Modal */}
+      <AnimatePresence>
+        {compareModalOpen && compareProducts.length > 0 && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 bg-black/55 backdrop-blur-[2px] flex items-end sm:items-center justify-center sm:p-4"
+            role="dialog"
+            aria-modal="true"
+          >
+            <motion.div
+              initial={{ opacity: 0, y: 12, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 12, scale: 0.98 }}
+              className={`${theme.cardBg} ${theme.textPrimary} border ${theme.border} rounded-t-3xl sm:rounded-2xl max-w-4xl w-full max-h-[88vh] overflow-hidden shadow-2xl flex flex-col`}
+            >
+              <div className={`px-6 py-4 border-b ${theme.border} flex items-center justify-between`}>
+                <div>
+                  <h2 className={`text-base font-semibold ${theme.headingClass}`}>
+                    Compare Products
+                  </h2>
+                  <p className={`text-xs ${theme.textMuted}`}>
+                    Side-by-side breakdown of your selected items
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setCompareModalOpen(false)}
+                  aria-label="Close comparison"
+                  className={`min-h-[38px] min-w-[38px] flex items-center justify-center ${theme.textMuted} cursor-pointer`}
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="p-6 overflow-auto">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                  {compareProducts.map((item) => {
+                    const stats = ratingByProduct.get(item.id);
+                    const vars = parseVariants(item.variants);
+                    return (
+                      <div
+                        key={item.id}
+                        className={`border ${theme.border} ${theme.surfaceBg} ${theme.radiusCard} p-4 flex flex-col justify-between gap-4`}
+                      >
+                        <div className="space-y-3">
+                          <div className="aspect-[4/3] rounded overflow-hidden bg-stone-100">
+                            <ProductVisual
+                              src={item.imageUrl}
+                              alt={item.name}
+                              title={item.name}
+                              isDark={theme.isDark}
+                              className="w-full h-full object-cover"
+                            />
+                          </div>
+                          <div>
+                            <p className={`text-[11px] uppercase tracking-wider ${theme.textMuted}`}>
+                              {item.category}
+                            </p>
+                            <h3 className={`text-sm font-semibold mt-0.5 ${theme.headingClass}`}>
+                              {item.name}
+                            </h3>
+                          </div>
+                          <div className={`divide-y ${theme.border} text-xs`}>
+                            <div className="py-2 flex justify-between">
+                              <span className={theme.textMuted}>Price</span>
+                              <span className="font-semibold font-mono-tabular">
+                                {formatMoney(item.price, store.currency)}
+                              </span>
+                            </div>
+                            <div className="py-2 flex justify-between">
+                              <span className={theme.textMuted}>Rating</span>
+                              <span className="font-mono-tabular">
+                                {stats ? `${(stats.sum / stats.count).toFixed(1)} ★ (${stats.count})` : 'New'}
+                              </span>
+                            </div>
+                            <div className="py-2 flex justify-between gap-2">
+                              <span className={theme.textMuted}>Options</span>
+                              <span className="text-right truncate">
+                                {vars.length > 0 ? vars.join(', ') : 'Standard'}
+                              </span>
+                            </div>
+                            <div className="py-2 flex justify-between">
+                              <span className={theme.textMuted}>Availability</span>
+                              <span>{item.stock > 0 ? `${item.stock} in stock` : 'Sold out'}</span>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex gap-2">
+                          <button
+                            type="button"
+                            onClick={() => toggleCompare(item.id)}
+                            className={`min-h-[38px] px-3 py-1.5 text-xs border ${theme.border} ${theme.radiusButton} cursor-pointer`}
+                          >
+                            Remove
+                          </button>
+                          <button
+                            type="button"
+                            disabled={item.stock <= 0}
+                            onClick={() => {
+                              addToCart(item, 1);
+                              setCompareModalOpen(false);
+                            }}
+                            className={`flex-1 min-h-[38px] px-3 py-1.5 text-xs font-semibold disabled:opacity-40 cursor-pointer ${theme.radiusButton}`}
+                            style={{ backgroundColor: store.accentColor, color: accentText }}
+                          >
+                            Add to Bag
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Animated Slide-Over Bag, Wishlist & Checkout Drawer */}
       <AnimatePresence>
@@ -1652,10 +2858,14 @@ export function LiveStorefront({
               initial={{ x: '100%' }}
               animate={{ x: 0 }}
               exit={{ x: '100%' }}
-              transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-              className={`w-full max-w-md ${theme.cardBg} ${theme.textPrimary} h-full flex flex-col border-l ${theme.border} shadow-2xl`}
+              transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+              className={`w-full max-w-md ${theme.cardBg} ${theme.textPrimary} h-full flex flex-col border-l ${theme.border} shadow-2xl relative`}
             >
-              <div className={`px-6 py-4 border-b ${theme.border} flex items-center justify-between`}>
+              {checkoutStep === 'confirmed' && (
+                <CelebrationCanvas accentColor={store.accentColor} />
+              )}
+
+              <div className={`px-6 py-4 border-b ${theme.border} flex items-center justify-between relative z-20`}>
                 <div>
                   <h2 className={`text-base font-semibold ${theme.headingClass}`}>
                     {checkoutStep === 'checkout'
@@ -1732,15 +2942,18 @@ export function LiveStorefront({
                       </span>
                     )}
                     <div className="h-1.5 w-full bg-black/10 rounded-full overflow-hidden">
-                      <div
-                        className="h-full transition-all duration-300"
-                        style={{ width: `${freeShippingPct}%`, backgroundColor: store.accentColor }}
+                      <motion.div
+                        initial={{ width: 0 }}
+                        animate={{ width: `${freeShippingPct}%` }}
+                        transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
+                        className="h-full"
+                        style={{ backgroundColor: store.accentColor }}
                       />
                     </div>
                   </div>
                 )}
 
-              <div className="flex-1 overflow-y-auto p-6">
+              <div className="flex-1 overflow-y-auto p-6 relative z-20">
                 {checkoutStep === 'confirmed' && confirmedOrder ? (
                   <div className="space-y-5">
                     <div className="flex items-start justify-between gap-3">
@@ -1817,18 +3030,29 @@ export function LiveStorefront({
                       </div>
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setCartOpen(false);
-                        setTrackOpen(true);
-                        handleTrackLookup(confirmedOrder.orderNumber);
-                      }}
-                      className={`w-full min-h-[44px] inline-flex items-center justify-center gap-2 py-2.5 px-4 text-xs font-semibold border ${theme.border} hover:opacity-80 cursor-pointer ${theme.radiusButton}`}
-                    >
-                      <Package className="w-4 h-4" />
-                      <span>Track Live Order Status</span>
-                    </button>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCartOpen(false);
+                          setTrackOpen(true);
+                          handleTrackLookup(confirmedOrder.orderNumber);
+                        }}
+                        className={`min-h-[44px] inline-flex items-center justify-center gap-2 py-2.5 px-4 text-xs font-semibold border ${theme.border} hover:opacity-80 cursor-pointer ${theme.radiusButton}`}
+                      >
+                        <Package className="w-4 h-4" />
+                        <span>Track Order</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => window.print()}
+                        className={`min-h-[44px] inline-flex items-center justify-center gap-2 py-2.5 px-4 text-xs font-semibold border ${theme.border} hover:opacity-80 cursor-pointer ${theme.radiusButton}`}
+                      >
+                        <Printer className="w-4 h-4" />
+                        <span>Print Receipt</span>
+                      </button>
+                    </div>
 
                     {store.whatsappNumber && (
                       <a
@@ -1920,9 +3144,17 @@ export function LiveStorefront({
                   </div>
                 ) : checkoutStep === 'bag' ? (
                   <div className="space-y-5">
-                    <div className="space-y-4">
+                    <AnimatePresence initial={false}>
                       {cart.map(({ key, product, variant, quantity }) => (
-                        <div key={key} className={`flex gap-3.5 pb-4 border-b ${theme.border}`}>
+                        <motion.div
+                          key={key}
+                          layout
+                          initial={{ opacity: 0, y: 8 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={{ opacity: 0, x: 24 }}
+                          transition={{ duration: 0.18 }}
+                          className={`flex gap-3.5 pb-4 border-b ${theme.border}`}
+                        >
                           <div className="w-20 h-16 bg-stone-100 rounded overflow-hidden shrink-0">
                             <ProductVisual
                               src={product.imageUrl}
@@ -1974,12 +3206,12 @@ export function LiveStorefront({
                               </button>
                             </div>
                           </div>
-                        </div>
+                        </motion.div>
                       ))}
-                    </div>
+                    </AnimatePresence>
 
                     {/* Promo Code Input */}
-                    <form onSubmit={handleApplyPromo} className="space-y-2">
+                    <form onSubmit={handleApplyPromo} className="space-y-2 pt-1">
                       <label className={`block text-xs font-medium ${theme.textMuted}`}>
                         Promo / Discount Code
                       </label>
@@ -2025,7 +3257,70 @@ export function LiveStorefront({
                           {promoFeedback.text}
                         </p>
                       )}
+                      {!appliedCoupon && (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            setPromoInput('WELCOME10');
+                            setAppliedCoupon({
+                              id: 'WELCOME10',
+                              storeId: store.id,
+                              ownerId: store.ownerId,
+                              code: 'WELCOME10',
+                              discountType: 'percent',
+                              discountValue: 10,
+                              minOrderAmount: 0,
+                              active: true,
+                              createdAt: null,
+                              updatedAt: null,
+                            });
+                            setPromoFeedback({ type: 'ok', text: 'WELCOME10 applied (10% off)' });
+                          }}
+                          className={`text-[11px] font-medium underline underline-offset-2 ${theme.textMuted} hover:opacity-80 cursor-pointer`}
+                        >
+                          Tap to apply WELCOME10 (10% off)
+                        </button>
+                      )}
                     </form>
+
+                    {bagCrossSellProducts.length > 0 && (
+                      <div className={`pt-4 border-t ${theme.border} space-y-2.5`}>
+                        <p className={`text-[11px] font-semibold uppercase tracking-wider ${theme.textMuted}`}>
+                          Complete Your Order
+                        </p>
+                        <div className="space-y-2">
+                          {bagCrossSellProducts.map((upsell) => (
+                            <div
+                              key={upsell.id}
+                              className={`flex items-center gap-3 p-2.5 border ${theme.border} ${theme.surfaceBg} ${theme.radiusCard}`}
+                            >
+                              <div className="w-12 h-10 rounded overflow-hidden bg-stone-100 shrink-0">
+                                <ProductVisual
+                                  src={upsell.imageUrl}
+                                  alt={upsell.name}
+                                  title={upsell.name}
+                                  isDark={theme.isDark}
+                                  className="w-full h-full object-cover"
+                                />
+                              </div>
+                              <div className="flex-1 min-w-0">
+                                <p className="text-xs font-medium truncate">{upsell.name}</p>
+                                <p className={`text-[11px] font-mono-tabular ${theme.textMuted}`}>
+                                  {formatMoney(upsell.price, store.currency)}
+                                </p>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => addToCart(upsell, 1)}
+                                className={`min-h-[30px] px-2.5 py-1 text-[11px] font-semibold border ${theme.border} ${theme.cardBg} hover:opacity-80 cursor-pointer ${theme.radiusButton}`}
+                              >
+                                + Add
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                   </div>
                 ) : (
                   <form id="store-checkout-form" onSubmit={handleCheckoutSubmit} className="space-y-4">
@@ -2141,6 +3436,54 @@ export function LiveStorefront({
                     </div>
                     <div>
                       <label className={`block text-xs font-medium mb-1.5 ${theme.textMuted}`}>
+                        Shipping Speed · Est. Arrival {estArrivalLabel}
+                      </label>
+                      <div className="grid grid-cols-1 gap-2">
+                        <label
+                          className={`flex items-center justify-between gap-2 px-3 py-2.5 border ${theme.border} ${theme.radiusButton} text-xs cursor-pointer`}
+                        >
+                          <div className="flex items-center gap-2.5">
+                            <input
+                              type="radio"
+                              name="deliveryMethod"
+                              checked={deliveryMethod === 'standard'}
+                              onChange={() => setDeliveryMethod('standard')}
+                            />
+                            <div>
+                              <span className="font-medium block">Standard Tracked Shipping</span>
+                              <span className={`text-[11px] ${theme.textMuted}`}>3–6 business days</span>
+                            </div>
+                          </div>
+                          <span className="font-mono-tabular font-medium">
+                            {store.features.freeShippingBar && subtotal >= freeShippingThreshold
+                              ? 'Free'
+                              : formatMoney(8, store.currency)}
+                          </span>
+                        </label>
+                        <label
+                          className={`flex items-center justify-between gap-2 px-3 py-2.5 border ${theme.border} ${theme.radiusButton} text-xs cursor-pointer`}
+                        >
+                          <div className="flex items-center gap-2.5">
+                            <input
+                              type="radio"
+                              name="deliveryMethod"
+                              checked={deliveryMethod === 'express'}
+                              onChange={() => setDeliveryMethod('express')}
+                            />
+                            <div>
+                              <span className="font-medium block">Express Priority Courier</span>
+                              <span className={`text-[11px] ${theme.textMuted}`}>1–2 business days</span>
+                            </div>
+                          </div>
+                          <span className="font-mono-tabular font-medium">
+                            {formatMoney(18, store.currency)}
+                          </span>
+                        </label>
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className={`block text-xs font-medium mb-1.5 ${theme.textMuted}`}>
                         Payment Method
                       </label>
                       <div className="grid grid-cols-1 gap-2">
@@ -2166,6 +3509,38 @@ export function LiveStorefront({
                         ))}
                       </div>
                     </div>
+
+                    <div className={`p-3 border ${theme.border} ${theme.surfaceBg} ${theme.radiusCard} space-y-2`}>
+                      <label className="flex items-center gap-2 text-xs font-medium cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={giftWrap}
+                          onChange={(e) => setGiftWrap(e.target.checked)}
+                        />
+                        <Gift className="w-3.5 h-3.5" />
+                        <span>Add complimentary gift wrapping &amp; card</span>
+                      </label>
+                      {giftWrap && (
+                        <input
+                          type="text"
+                          value={giftMessage}
+                          onChange={(e) => setGiftMessage(e.target.value)}
+                          placeholder="Write your gift card message..."
+                          className={`w-full min-h-[38px] px-3 py-1.5 text-xs border ${theme.border} ${theme.cardBg} ${theme.radiusButton}`}
+                        />
+                      )}
+                      <label className="flex items-center gap-2 text-[11px] cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={saveAddress}
+                          onChange={(e) => setSaveAddress(e.target.checked)}
+                        />
+                        <span className={theme.textMuted}>
+                          Save delivery info on this browser for faster checkout
+                        </span>
+                      </label>
+                    </div>
+
                     <div>
                       <label className={`block text-xs font-medium mb-1 ${theme.textMuted}`}>
                         Order Notes (Optional)
@@ -2201,7 +3576,9 @@ export function LiveStorefront({
                         </div>
                       )}
                       <div className="flex justify-between">
-                        <span className={theme.textMuted}>Shipping</span>
+                        <span className={theme.textMuted}>
+                          {deliveryMethod === 'express' ? 'Express Courier' : 'Shipping'}
+                        </span>
                         <span>
                           {shippingFee === 0
                             ? 'Complimentary'
@@ -2245,6 +3622,11 @@ export function LiveStorefront({
                         </button>
                       </div>
                     )}
+
+                    <div className={`flex items-center justify-center gap-2 text-[10px] ${theme.textMuted}`}>
+                      <Lock className="w-3 h-3" />
+                      <span>256-Bit Encrypted · 14-Day Return Guarantee</span>
+                    </div>
                   </div>
                 )}
             </motion.div>
@@ -2459,6 +3841,108 @@ export function LiveStorefront({
           </div>
         </div>
       )}
+
+      {/* Command+K / Visual Quick-Search Palette */}
+      <AnimatePresence>
+        {searchPaletteOpen && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.15 }}
+            onClick={() => setSearchPaletteOpen(false)}
+            className="fixed inset-0 z-50 bg-black/55 backdrop-blur-[2px] flex items-start justify-center pt-16 sm:pt-24 px-4"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Quick product search"
+          >
+            <motion.div
+              initial={{ opacity: 0, y: -12, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -10, scale: 0.98 }}
+              transition={{ duration: 0.18 }}
+              onClick={(e) => e.stopPropagation()}
+              className={`${theme.cardBg} ${theme.textPrimary} border ${theme.border} rounded-2xl max-w-xl w-full shadow-2xl overflow-hidden`}
+            >
+              <div className={`px-4 py-3 border-b ${theme.border} flex items-center gap-3`}>
+                <Search className={`w-4 h-4 shrink-0 ${theme.textMuted}`} />
+                <input
+                  type="text"
+                  autoFocus
+                  value={searchPaletteQuery}
+                  onChange={(e) => setSearchPaletteQuery(e.target.value)}
+                  placeholder={`Search ${store.brandName} catalog...`}
+                  className="flex-1 bg-transparent text-sm focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => setSearchPaletteOpen(false)}
+                  aria-label="Close quick search"
+                  className={`p-1.5 rounded-lg ${theme.textMuted} hover:opacity-80 cursor-pointer`}
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="max-h-[60vh] overflow-y-auto p-3 space-y-1.5">
+                {searchPaletteResults.length === 0 ? (
+                  <p className={`text-xs text-center py-8 ${theme.textMuted}`}>
+                    No matching products found.
+                  </p>
+                ) : (
+                  searchPaletteResults.map((item) => (
+                    <div
+                      key={item.id}
+                      className={`flex items-center justify-between gap-3 p-2.5 rounded-xl border border-transparent transition-colors ${theme.isDark ? 'hover:bg-white/5 hover:border-slate-700' : 'hover:bg-black/[0.03] hover:border-black/10'}`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSearchPaletteOpen(false);
+                          openProductModal(item);
+                        }}
+                        className="flex items-center gap-3 flex-1 min-w-0 text-left cursor-pointer"
+                      >
+                        <div className="w-12 h-10 rounded-lg overflow-hidden bg-stone-100 shrink-0">
+                          <ProductVisual
+                            src={item.imageUrl}
+                            alt={item.name}
+                            title={item.name}
+                            isDark={theme.isDark}
+                            className="w-full h-full object-cover"
+                          />
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-sm font-medium truncate">{item.name}</p>
+                          <p className={`text-[11px] truncate ${theme.textMuted}`}>
+                            {item.category} ·{' '}
+                            <span className="font-mono-tabular">
+                              {formatMoney(item.price, store.currency)}
+                            </span>
+                          </p>
+                        </div>
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={item.stock <= 0}
+                        onClick={() => {
+                          addToCart(item, 1);
+                          setSearchPaletteOpen(false);
+                        }}
+                        className={`min-h-[34px] px-3 py-1 text-xs font-semibold disabled:opacity-40 cursor-pointer shrink-0 ${theme.radiusButton}`}
+                        style={{ backgroundColor: store.accentColor, color: accentText }}
+                      >
+                        {item.stock > 0 ? 'Add' : 'Out'}
+                      </button>
+                    </div>
+                  ))
+                )}
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

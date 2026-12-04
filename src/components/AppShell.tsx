@@ -60,11 +60,13 @@ export function AppShell({
             onClick={() => onSelectMode('studio')}
             className="flex items-center gap-2.5 cursor-pointer"
           >
-            <span className="w-7 h-7 rounded-lg bg-white text-[#0D1016] inline-flex items-center justify-center text-xs font-extrabold tracking-tight">
-              K
-            </span>
+            <img
+              src="/assets/aistudio/Metallic_C_and_S_Emblem_88927f2e.png"
+              alt="Crecker Studio logo"
+              className="w-7 h-7 rounded-lg object-cover bg-black shrink-0 border border-white/15"
+            />
             <span className="text-sm font-bold tracking-tight text-white">
-              Karto Studio
+              Crecker Studio
             </span>
           </button>
         </div>
@@ -244,9 +246,11 @@ export function AppShell({
         {/* Compact App Top Bar */}
         <header className="h-[52px] lg:h-14 bg-[#F6F5F1]/90 backdrop-blur-md border-b border-[#E4E2DC] px-4 lg:px-6 flex items-center justify-between gap-4 shrink-0 z-20">
           <div className="flex items-center gap-2.5 min-w-0">
-            <span className="lg:hidden w-7 h-7 rounded-lg bg-[#0D1016] text-white inline-flex items-center justify-center text-xs font-bold shrink-0">
-              K
-            </span>
+            <img
+              src="/assets/aistudio/Metallic_C_and_S_Emblem_88927f2e.png"
+              alt="Crecker Studio logo"
+              className="lg:hidden w-7 h-7 rounded-lg object-cover bg-black shrink-0 border border-black/10"
+            />
             <h1 className="text-sm sm:text-base font-semibold text-[#121417] truncate">
               {pageTitle}
             </h1>

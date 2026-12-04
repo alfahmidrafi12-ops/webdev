@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { motion } from 'motion/react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   Check,
   Copy,
@@ -40,7 +40,7 @@ import {
 import { createStoreWithProducts, updateStoreDetails } from '../lib/firestoreService';
 import { formatAppError } from '../lib/firebase';
 import { BrandMark } from './BrandMark';
-import { getStorePublicUrl, ShareDomainModal } from './ShareDomainModal';
+import { getDevTabStoreUrl, getStorePublicUrl, ShareDomainModal } from './ShareDomainModal';
 
 interface BuilderStudioProps {
   mode: 'studio' | 'stores';
@@ -252,7 +252,7 @@ export function BuilderStudio({
               </p>
               {typeof window !== 'undefined' && window.location.origin.includes('://ais-dev-') && (
                 <p className="text-[11px] text-amber-300/90 mt-1">
-                  Click <strong>Open Store</strong> to test right now. External public URLs (<span className="font-mono-tabular">ais-pre-</span>) activate after clicking <strong>Share / Deploy</strong> in AI Studio&apos;s top bar.
+                  Use <strong>New Tab</strong> to open outside Studio, click <strong>Share &amp; Export</strong> to download standalone HTML, or click <strong>Share App</strong> in AI Studio&apos;s top bar for public <span className="font-mono-tabular">ais-pre-</span> links.
                 </p>
               )}
             </div>
@@ -284,7 +284,7 @@ export function BuilderStudio({
                 className="min-h-[40px] inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-200 bg-white/10 border border-white/10 rounded-xl hover:bg-white/15 cursor-pointer"
               >
                 <Globe className="w-3.5 h-3.5" />
-                <span>Share & DNS</span>
+                <span>Share &amp; Export</span>
               </button>
               <button
                 type="button"
@@ -294,14 +294,15 @@ export function BuilderStudio({
                 <LayoutDashboard className="w-3.5 h-3.5" />
                 <span>Manage Store</span>
               </button>
-              <button
-                type="button"
-                onClick={() => onOpenStorefront(newlyCreatedStore.slug)}
-                className="min-h-[40px] inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-[#0D1016] bg-white rounded-xl hover:bg-slate-100 cursor-pointer"
+              <a
+                href={getDevTabStoreUrl(newlyCreatedStore.slug)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="min-h-[40px] inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-[#0D1016] bg-white rounded-xl hover:bg-slate-100"
               >
-                <span>Open Store</span>
+                <span>Open New Tab</span>
                 <ExternalLink className="w-3.5 h-3.5" />
-              </button>
+              </a>
             </div>
           </div>
         </motion.div>
@@ -421,14 +422,15 @@ export function BuilderStudio({
                         <LayoutDashboard className="w-3.5 h-3.5" />
                         <span>Admin</span>
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => onOpenStorefront(store.slug)}
-                        className="min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-white bg-[#0D1016] rounded-xl hover:bg-[#1C222E] cursor-pointer"
+                      <a
+                        href={getDevTabStoreUrl(store.slug)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-white bg-[#0D1016] rounded-xl hover:bg-[#1C222E]"
                       >
-                        <span>Open Store</span>
+                        <span>New Tab</span>
                         <ExternalLink className="w-3.5 h-3.5" />
-                      </button>
+                      </a>
                       <button
                         type="button"
                         disabled={publishingId === store.id}
@@ -436,18 +438,15 @@ export function BuilderStudio({
                         className="min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-xl hover:bg-emerald-100 cursor-pointer"
                       >
                         <Rocket className="w-3.5 h-3.5" />
-                        <span>{store.published ? 'Publish / Link' : 'Publish Live'}</span>
+                        <span>{store.published ? 'Publish / Export' : 'Publish Live'}</span>
                       </button>
                       <button
                         type="button"
-                        onClick={() => {
-                          setDomainModalStore(store);
-                          setDomainModalPublished(false);
-                        }}
+                        onClick={() => onOpenStorefront(store.slug)}
                         className="min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-[#52565C] border border-[#E4E2DC] rounded-xl hover:bg-[#FAF9F6] cursor-pointer"
                       >
                         <Share2 className="w-3.5 h-3.5" />
-                        <span>Share / DNS</span>
+                        <span>In-App View</span>
                       </button>
                     </div>
                   </div>
@@ -872,12 +871,19 @@ export function BuilderStudio({
                   </div>
 
                   <div className="relative h-44 overflow-hidden">
-                    <img
-                      src={previewTheme.defaultHeroImage}
-                      alt="Storefront preview"
-                      referrerPolicy="no-referrer"
-                      className="w-full h-full object-cover"
-                    />
+                    <AnimatePresence mode="wait">
+                      <motion.img
+                        key={previewTheme.defaultHeroImage}
+                        src={previewTheme.defaultHeroImage}
+                        alt="Storefront preview"
+                        referrerPolicy="no-referrer"
+                        initial={{ opacity: 0.4, scale: 1.04 }}
+                        animate={{ opacity: 1, scale: 1 }}
+                        exit={{ opacity: 0.4 }}
+                        transition={{ duration: 0.3 }}
+                        className="w-full h-full object-cover"
+                      />
+                    </AnimatePresence>
                     <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/35 to-transparent" />
                     <div className="absolute bottom-3.5 left-4 right-4 text-white">
                       <h3 className={`text-lg font-semibold leading-tight mb-1 ${previewTheme.headingClass}`}>
@@ -892,6 +898,19 @@ export function BuilderStudio({
                       >
                         Shop Collection
                       </span>
+                    </div>
+                  </div>
+
+                  <div className={`border-y ${previewTheme.border} overflow-hidden py-1.5 select-none`}>
+                    <div className="animate-karto-marquee items-center">
+                      {[0, 1].map((dup) => (
+                        <span
+                          key={dup}
+                          className={`text-[9px] uppercase tracking-[0.18em] font-medium whitespace-nowrap pr-6 ${previewTheme.textMuted}`}
+                        >
+                          {previewBrand} · {category} · Code WELCOME10 · Tracked Dispatch ·{' '}
+                        </span>
+                      ))}
                     </div>
                   </div>
 

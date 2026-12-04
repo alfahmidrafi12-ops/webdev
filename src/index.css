@@ -54,6 +54,51 @@
   background-size: 100% 100%, 100% 100%, 36px 36px, 36px 36px;
 }
 
+@keyframes karto-marquee {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.animate-karto-marquee {
+  display: flex;
+  width: max-content;
+  animation: karto-marquee 32s linear infinite;
+  will-change: transform;
+}
+
+.animate-karto-marquee:hover {
+  animation-play-state: paused;
+}
+
+.karto-shimmer-hover {
+  position: relative;
+  overflow: hidden;
+}
+
+.karto-shimmer-hover::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    115deg,
+    transparent 30%,
+    rgba(255, 255, 255, 0.22) 50%,
+    transparent 70%
+  );
+  transform: translate3d(-120%, 0, 0);
+  transition: transform 0.65s cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: transform;
+}
+
+.group:hover .karto-shimmer-hover::after {
+  transform: translate3d(120%, 0, 0);
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;

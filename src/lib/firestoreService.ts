@@ -418,6 +418,28 @@ export function subscribeToAdminProducts(
   );
 }
 
+export async function getStoreProductsForExport(
+  storeId: string,
+  ownerId?: string
+): Promise<ProductData[]> {
+  const path = `stores/${storeId}/products`;
+  try {
+    const q = ownerId
+      ? query(collection(db, 'stores', storeId, 'products'), where('ownerId', '==', ownerId))
+      : query(collection(db, 'stores', storeId, 'products'), where('active', '==', true));
+    const snapshot = await getDocs(q);
+    const list = snapshot.docs.map((d) => d.data() as ProductData);
+    list.sort(
+      (a, b) =>
+        Number(b.featured) - Number(a.featured) ||
+        getTimestampMillis(b.createdAt) - getTimestampMillis(a.createdAt)
+    );
+    return list;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, path);
+  }
+}
+
 export async function createProduct(
   storeId: string,
   ownerId: string,

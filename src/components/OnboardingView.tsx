@@ -96,15 +96,17 @@ export function OnboardingView({
               <ArrowLeft className="w-5 h-5" />
             </button>
           ) : (
-            <span className="w-8 h-8 rounded-xl bg-[#0D1016] text-white inline-flex items-center justify-center font-bold text-sm">
-              K
-            </span>
+            <img
+              src="/assets/aistudio/Metallic_C_and_S_Emblem_88927f2e.png"
+              alt="Crecker Studio logo"
+              className="w-8 h-8 rounded-xl object-cover bg-black shrink-0 shadow-sm border border-black/10"
+            />
           )}
           <span className="text-sm font-semibold text-[#121417]">
             {existingProfile ? 'Business Profile' : 'Merchant Onboarding'}
           </span>
         </div>
-        <span className="text-xs font-medium text-[#64686E]">Karto Studio</span>
+        <span className="text-xs font-medium text-[#64686E]">Crecker Studio</span>
       </header>
 
       <main className="flex-1 flex items-center justify-center p-4 sm:p-8">

@@ -177,11 +177,13 @@ export function LandingAuthView({
       <div className="lg:col-span-5 bg-white border-b lg:border-b-0 lg:border-r border-[#E4E2DC] flex flex-col justify-between p-6 sm:p-10 lg:p-12">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <span className="w-8 h-8 rounded-xl bg-[#0D1016] text-white inline-flex items-center justify-center font-bold text-sm tracking-tight">
-              K
-            </span>
+            <img
+              src="/assets/aistudio/Metallic_C_and_S_Emblem_88927f2e.png"
+              alt="Crecker Studio logo"
+              className="w-9 h-9 rounded-xl object-cover bg-black shrink-0 shadow-sm border border-black/10"
+            />
             <span className="text-base font-bold tracking-tight text-[#121417]">
-              Karto Studio
+              Crecker Studio
             </span>
           </div>
           <span className="text-xs font-medium text-[#64686E]">
@@ -255,7 +257,7 @@ export function LandingAuthView({
         </div>
 
         <div className="text-xs text-[#7B7F86] flex items-center justify-between pt-4 border-t border-[#F0EEE9]">
-          <span>Karto Studio</span>
+          <span>Crecker Studio</span>
           <span>Web & Mobile Commerce</span>
         </div>
       </div>
