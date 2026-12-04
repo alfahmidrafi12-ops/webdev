@@ -530,6 +530,12 @@ export async function buildStandaloneStorefrontHtml(
     @media (max-width: 780px) {
       .hero-grid { grid-template-columns: 1fr; }
       .nav-links { display: none; }
+      .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+      .card-body { padding: 12px; gap: 6px; }
+      .card-title { font-size: 13px; }
+      .card-desc { display: none; }
+      .card-foot { flex-direction: column; align-items: stretch; gap: 8px; }
+      .card-foot .btn { width: 100%; font-size: 11px; min-height: 36px; padding: 6px 10px; }
     }
   </style>
 </head>

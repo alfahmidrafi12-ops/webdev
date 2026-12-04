@@ -1,4 +1,5 @@
 import {
+  Bot,
   Check,
   ChevronDown,
   ExternalLink,
@@ -31,6 +32,7 @@ interface AppShellProps {
   onOpenLiveStore: (slug: string) => void;
   onEditProfile: () => void;
   onSignOut: () => void;
+  onStartGuide?: () => void;
   children: React.ReactNode;
 }
 
@@ -47,6 +49,7 @@ export function AppShell({
   onOpenLiveStore,
   onEditProfile,
   onSignOut,
+  onStartGuide,
   children,
 }: AppShellProps) {
   const [switcherOpen, setSwitcherOpen] = useState(false);
@@ -174,6 +177,7 @@ export function AppShell({
 
           <button
             type="button"
+            data-tour="nav-stores"
             onClick={() => onSelectMode('stores')}
             className={`w-full min-h-[42px] px-3 py-2 rounded-xl flex items-center justify-between text-sm font-medium transition-colors cursor-pointer ${
               activeMode === 'stores'
@@ -289,6 +293,17 @@ export function AppShell({
               >
                 <span className="truncate">{selectedStore?.brandName || 'Stores'}</span>
                 <ChevronDown className="w-3.5 h-3.5 text-[#64686E] shrink-0" />
+              </button>
+            )}
+            {onStartGuide && (
+              <button
+                type="button"
+                onClick={onStartGuide}
+                className="min-h-[36px] inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl bg-white border border-[#E4E2DC] text-xs font-semibold text-[#121417] hover:bg-[#FAF9F6] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                title="Open Kiko Studio Guide"
+              >
+                <Bot className="w-3.5 h-3.5 text-amber-600" />
+                <span className="hidden sm:inline">Guide</span>
               </button>
             )}
             {headerAction}
@@ -415,6 +430,7 @@ export function AppShell({
 
         <button
           type="button"
+          data-tour="nav-stores"
           onClick={() => onSelectMode('stores')}
           className={`relative min-h-[48px] flex flex-col items-center justify-center cursor-pointer transition-all active:scale-95 ${
             activeMode === 'stores' ? 'text-white' : 'text-slate-400'

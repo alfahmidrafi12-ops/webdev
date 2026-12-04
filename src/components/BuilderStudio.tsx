@@ -586,7 +586,7 @@ export function BuilderStudio({
             </div>
 
             {/* Quick Brand Starters */}
-            <div>
+            <div data-tour="starter-kits">
               <p className="text-xs font-medium text-[#64686E] mb-2">Quick-Start Brand Kits</p>
               <div className="flex overflow-x-auto scrollbar-none sm:flex-wrap gap-2 pb-1">
                 {BRAND_STARTER_TEMPLATES.map((tpl) => {
@@ -762,7 +762,7 @@ export function BuilderStudio({
             </div>
 
             {/* Tactile Design Style Specimen Cards */}
-            <div className="border-t border-[#F0EEE9] pt-5 space-y-5">
+            <div data-tour="theme-style" className="border-t border-[#F0EEE9] pt-5 space-y-5">
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-3">
                   Design Style System
@@ -958,7 +958,7 @@ export function BuilderStudio({
               </div>
             )}
 
-            <div className="space-y-2.5">
+            <div data-tour="publish-btn" className="space-y-2.5">
               <button
                 type="submit"
                 disabled={generating}
@@ -995,7 +995,7 @@ export function BuilderStudio({
               mobileBuilderPane === 'preview' ? 'block' : 'hidden xl:block'
             }`}
           >
-            <div className="bg-[#0D1016] border border-white/10 rounded-2xl overflow-hidden shadow-xl">
+            <div data-tour="live-canvas" className="bg-[#0D1016] border border-white/10 rounded-2xl overflow-hidden shadow-xl">
               <div className="px-4 py-3 border-b border-white/10 flex items-center justify-between">
                 <div className="min-w-0">
                   <span className="text-xs font-semibold text-white block truncate">

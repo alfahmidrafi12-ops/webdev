@@ -29,6 +29,7 @@ import { AdminDashboard } from './components/AdminDashboard';
 import { PlatformAdminView } from './components/PlatformAdminView';
 import { OwnerAccessModal } from './components/OwnerAccessModal';
 import { IntroSplash } from './components/IntroSplash';
+import { CuteGuideBot, GUIDE_STORAGE_KEY } from './components/CuteGuideBot';
 
 type AppRoute =
   | { type: 'studio' }
@@ -75,7 +76,7 @@ function parseLocationRoute(): AppRoute {
   return { type: 'studio' };
 }
 
-function AppContent() {
+function AppContent({ introDone }: { introDone: boolean }) {
   const [route, setRoute] = useState<AppRoute>(() => parseLocationRoute());
   const [workspaceMode, setWorkspaceMode] = useState<WorkspaceMode>('studio');
   const [activeStoreId, setActiveStoreId] = useState<string | null>(null);
@@ -94,6 +95,8 @@ function AppContent() {
   const [ownerModalOpen, setOwnerModalOpen] = useState(false);
   const [ownerSessionToken, setOwnerSessionToken] = useState<string | null>(null);
   const [ownerSessionMode, setOwnerSessionMode] = useState<'env' | 'claimed'>('env');
+  const [guideOpen, setGuideOpen] = useState(false);
+  const [guideAutoChecked, setGuideAutoChecked] = useState(false);
 
   const navigate = (path: string) => {
     window.history.pushState({}, '', path);
@@ -191,6 +194,37 @@ function AppContent() {
       unsubSuspension();
     };
   }, [authReady, user]);
+
+  useEffect(() => {
+    if (
+      guideAutoChecked ||
+      !introDone ||
+      route.type !== 'studio' ||
+      workspaceMode !== 'studio' ||
+      !user ||
+      !merchant?.onboardingCompleted ||
+      editingProfile
+    ) {
+      return;
+    }
+    setGuideAutoChecked(true);
+    try {
+      if (!localStorage.getItem(GUIDE_STORAGE_KEY)) {
+        const timer = window.setTimeout(() => setGuideOpen(true), 450);
+        return () => window.clearTimeout(timer);
+      }
+    } catch {
+      // ignore
+    }
+  }, [
+    guideAutoChecked,
+    introDone,
+    route.type,
+    workspaceMode,
+    user,
+    merchant?.onboardingCompleted,
+    editingProfile,
+  ]);
 
   const mapFirebaseAuthError = (err: unknown): string => {
     const code =
@@ -489,6 +523,9 @@ function AppContent() {
         onOpenLiveStore={(slug) => navigate(`/store/${slug}`)}
         onEditProfile={() => setEditingProfile(true)}
         onSignOut={handleSignOut}
+        onStartGuide={
+          effectiveMode === 'studio' ? () => setGuideOpen(true) : undefined
+        }
       >
         {ownerConsoleActive ? (
           <PlatformAdminView
@@ -542,6 +579,7 @@ function AppContent() {
         onGoogleSignIn={handleSignIn}
         onUnlocked={handleOwnerUnlocked}
       />
+      <CuteGuideBot open={guideOpen} onFinish={() => setGuideOpen(false)} />
     </>
   );
 }
@@ -559,7 +597,7 @@ function AppWithIntro() {
   return (
     <>
       <IntroSplash visible={showIntro} onComplete={() => setShowIntro(false)} />
-      <AppContent />
+      <AppContent introDone={!showIntro} />
     </>
   );
 }

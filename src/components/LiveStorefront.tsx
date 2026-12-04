@@ -101,7 +101,6 @@ export function LiveStorefront({
   slug,
   currentUserId,
   onNavigateStudio,
-  onNavigateAdmin,
 }: LiveStorefrontProps) {
   const [store, setStore] = useState<StoreData | null>(null);
   const [loadingStore, setLoadingStore] = useState(true);
@@ -139,7 +138,6 @@ export function LiveStorefront({
   const [justAddedId, setJustAddedId] = useState<string | null>(null);
   const [bagPulseCount, setBagPulseCount] = useState(0);
   const [bagToast, setBagToast] = useState<{ name: string; price: string } | null>(null);
-  const [copiedOwnerLink, setCopiedOwnerLink] = useState(false);
 
   // Side-by-side compare state (up to 3 items)
   const [compareIds, setCompareIds] = useState<string[]>([]);
@@ -995,61 +993,6 @@ export function LiveStorefront({
 
   return (
     <div className={`min-h-screen pb-16 md:pb-0 ${theme.pageBg} ${theme.textPrimary} ${theme.bodyClass}`}>
-      {/* Owner Workspace Control Bar */}
-      {isOwner && (
-        <div className="bg-[#0D1016] text-white px-4 sm:px-6 py-2 text-xs flex flex-wrap items-center justify-between gap-3 border-b border-white/10">
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={onNavigateStudio}
-              className="inline-flex items-center gap-1.5 text-slate-300 hover:text-white cursor-pointer whitespace-nowrap"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Studio</span>
-            </button>
-            <span className="text-slate-600">|</span>
-            <span className="font-medium text-emerald-400 whitespace-nowrap">
-              {store.published ? 'Live Storefront' : 'Draft Preview'}
-            </span>
-          </div>
-
-          <div className="flex items-center gap-3">
-            {!store.published && (
-              <button
-                type="button"
-                disabled={publishingLive}
-                onClick={handleQuickPublish}
-                className="px-2.5 py-1 rounded-md bg-emerald-500 text-white font-semibold hover:bg-emerald-600 disabled:opacity-50 cursor-pointer whitespace-nowrap"
-              >
-                {publishingLive ? 'Publishing...' : 'Publish Live'}
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={async () => {
-                try {
-                  await navigator.clipboard.writeText(getStorePublicUrl(store.slug));
-                  setCopiedOwnerLink(true);
-                  setTimeout(() => setCopiedOwnerLink(false), 2000);
-                } catch {
-                  // ignore
-                }
-              }}
-              className="inline-flex items-center gap-1 text-slate-300 hover:text-white cursor-pointer whitespace-nowrap"
-            >
-              {copiedOwnerLink ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-              <span>{copiedOwnerLink ? 'Copied' : 'Copy Link'}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onNavigateAdmin(store.id)}
-              className="px-2.5 py-1 rounded-md bg-white text-[#0D1016] font-semibold hover:bg-slate-100 cursor-pointer whitespace-nowrap"
-            >
-              Manage in Admin
-            </button>
-          </div>
-        </div>
-      )}
 
       {/* Slim Dismissible Announcement Bar (<= 36px) with 1-Click WELCOME10 Copy */}
       <AnimatePresence initial={false}>
@@ -1885,8 +1828,8 @@ export function LiveStorefront({
         ) : (
           <motion.div
             layout
-            className={`grid grid-cols-1 sm:grid-cols-2 ${
-              gridView === 'lookbook2' ? 'lg:grid-cols-2 gap-8' : 'lg:grid-cols-3 gap-6 sm:gap-7'
+            className={`grid grid-cols-2 gap-3 sm:gap-6 ${
+              gridView === 'lookbook2' ? 'lg:grid-cols-2 lg:gap-8' : 'lg:grid-cols-3 lg:gap-7'
             }`}
           >
             <AnimatePresence mode="popLayout">
@@ -1945,17 +1888,17 @@ export function LiveStorefront({
                         transition={{ duration: 0.25 }}
                         onClick={() => toggleWishlist(product.id)}
                         aria-label={isSaved ? 'Remove from saved' : 'Save product'}
-                        className={`absolute top-3 right-3 w-9 h-9 rounded-full flex items-center justify-center border transition-colors cursor-pointer ${
+                        className={`absolute top-2 right-2 sm:top-3 sm:right-3 w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center border transition-colors cursor-pointer ${
                           isSaved
                             ? 'bg-rose-600 border-rose-600 text-white'
                             : 'bg-white/90 border-black/10 text-[#181715] hover:bg-white'
                         }`}
                       >
-                        <Heart className={`w-4 h-4 ${isSaved ? 'fill-current' : ''}`} />
+                        <Heart className={`w-3.5 h-3.5 sm:w-4 sm:h-4 ${isSaved ? 'fill-current' : ''}`} />
                       </motion.button>
 
                       {/* Hover Quick-Action Dock */}
-                      <div className="opacity-0 translate-y-2 group-hover:opacity-100 group-hover:translate-y-0 transition-all duration-200 absolute bottom-3 left-3 right-3 flex items-center justify-between gap-2 pointer-events-none group-hover:pointer-events-auto">
+                      <div className="hidden sm:flex opacity-0 translate-y-2 group-hover:opacity-100 group-hover:translate-y-0 transition-all duration-200 absolute bottom-3 left-3 right-3 items-center justify-between gap-2 pointer-events-none group-hover:pointer-events-auto">
                         <button
                           type="button"
                           onClick={() => toggleCompare(product.id)}
@@ -1979,20 +1922,20 @@ export function LiveStorefront({
                       </div>
                     </div>
 
-                    <div className="p-5 flex-1 flex flex-col justify-between gap-4">
+                    <div className="p-3 sm:p-5 flex-1 flex flex-col justify-between gap-2.5 sm:gap-4">
                       <div>
-                        <div className="flex items-center justify-between gap-2 text-xs mb-1.5">
-                          <span className={`uppercase tracking-wider ${theme.textMuted}`}>
+                        <div className="flex items-center justify-between gap-1.5 text-[10px] sm:text-xs mb-1 sm:mb-1.5">
+                          <span className={`uppercase tracking-wider truncate ${theme.textMuted}`}>
                             {product.category}
                           </span>
                           {avgRating ? (
-                            <span className="inline-flex items-center gap-1 font-medium tabular-nums">
-                              <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
+                            <span className="inline-flex items-center gap-0.5 sm:gap-1 font-medium tabular-nums shrink-0">
+                              <Star className="w-2.5 h-2.5 sm:w-3 sm:h-3 fill-amber-400 text-amber-400" />
                               <span>{avgRating}</span>
-                              <span className={theme.textMuted}>({stats?.count})</span>
+                              <span className={`hidden sm:inline ${theme.textMuted}`}>({stats?.count})</span>
                             </span>
                           ) : product.badgeText ? (
-                            <span className={`font-medium ${theme.textMuted}`}>
+                            <span className={`hidden sm:inline font-medium shrink-0 ${theme.textMuted}`}>
                               {product.badgeText}
                             </span>
                           ) : null}
@@ -2003,17 +1946,17 @@ export function LiveStorefront({
                           onClick={() => openProductModal(product)}
                           className="text-left w-full cursor-pointer"
                         >
-                          <h3 className={`text-base font-semibold leading-snug mb-1.5 ${theme.headingClass}`}>
+                          <h3 className={`text-xs sm:text-base font-semibold leading-snug mb-1 sm:mb-1.5 line-clamp-2 ${theme.headingClass}`}>
                             {product.name}
                           </h3>
                         </button>
 
-                        <p className={`text-xs leading-relaxed line-clamp-2 ${theme.textMuted}`}>
+                        <p className={`text-[11px] sm:text-xs leading-relaxed line-clamp-1 sm:line-clamp-2 ${theme.textMuted}`}>
                           {product.description}
                         </p>
 
                         {variants.length > 0 && (
-                          <div className="flex flex-wrap items-center gap-1.5 mt-3">
+                          <div className="flex flex-wrap items-center gap-1 sm:gap-1.5 mt-2 sm:mt-3">
                             {variants.slice(0, 4).map((opt) => {
                               const selectedOpt = cardVariants[product.id] ?? variants[0];
                               const activeOpt = selectedOpt === opt;
@@ -2024,7 +1967,7 @@ export function LiveStorefront({
                                   onClick={() =>
                                     setCardVariants((prev) => ({ ...prev, [product.id]: opt }))
                                   }
-                                  className={`px-2 py-0.5 text-[10px] font-medium border transition-colors cursor-pointer ${theme.radiusButton} ${
+                                  className={`px-1.5 sm:px-2 py-0.5 text-[9px] sm:text-[10px] font-medium border transition-colors cursor-pointer ${theme.radiusButton} ${
                                     activeOpt ? 'border-transparent' : `${theme.border} ${theme.surfaceBg} ${theme.textMuted}`
                                   }`}
                                   style={
@@ -2041,26 +1984,26 @@ export function LiveStorefront({
                         )}
 
                         {product.stock > 0 && product.stock <= 5 && (
-                          <p className="text-[11px] text-amber-600 font-medium mt-2">
-                            Only {product.stock} remaining
+                          <p className="text-[10px] sm:text-[11px] text-amber-600 font-medium mt-1.5 sm:mt-2">
+                            Only {product.stock} left
                           </p>
                         )}
                       </div>
 
-                      <div className={`flex items-center justify-between gap-3 pt-3 border-t ${theme.border}`}>
+                      <div className={`flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-3 pt-2.5 sm:pt-3 border-t ${theme.border}`}>
                         <div className="tabular-nums">
-                          <div className="flex items-baseline gap-2">
-                            <span className="text-[15px] font-semibold">
+                          <div className="flex items-baseline gap-1.5 sm:gap-2 flex-wrap">
+                            <span className="text-xs sm:text-[15px] font-semibold">
                               {formatMoney(product.price, store.currency)}
                             </span>
                             {product.compareAtPrice > product.price && (
-                              <span className={`text-xs line-through ${theme.textMuted}`}>
+                              <span className={`text-[10px] sm:text-xs line-through ${theme.textMuted}`}>
                                 {formatMoney(product.compareAtPrice, store.currency)}
                               </span>
                             )}
                           </div>
                           {discountPct > 0 && (
-                            <span className="text-[11px] text-emerald-600 font-medium">
+                            <span className="text-[10px] sm:text-[11px] text-emerald-600 font-medium">
                               Save {discountPct}%
                             </span>
                           )}
@@ -2078,7 +2021,7 @@ export function LiveStorefront({
                               cardVariants[product.id] ?? variants[0] ?? undefined
                             )
                           }
-                          className={`min-h-[40px] px-4 py-2 text-xs font-medium disabled:opacity-40 transition-opacity hover:opacity-90 whitespace-nowrap cursor-pointer ${theme.radiusButton}`}
+                          className={`w-full sm:w-auto min-h-[36px] sm:min-h-[40px] px-2.5 sm:px-4 py-1.5 sm:py-2 text-[11px] sm:text-xs font-medium disabled:opacity-40 transition-opacity hover:opacity-90 whitespace-nowrap cursor-pointer ${theme.radiusButton}`}
                           style={{ backgroundColor: store.accentColor, color: accentText }}
                         >
                           {product.stock <= 0
@@ -2407,7 +2350,7 @@ export function LiveStorefront({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 12, scale: 0.96 }}
             transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-            className="fixed bottom-5 left-1/2 -translate-x-1/2 z-40 max-w-sm w-[92vw] bg-[#0D1016] text-white border border-white/15 rounded-2xl px-4 py-3 shadow-2xl flex items-center justify-between gap-3"
+            className="fixed bottom-16 md:bottom-5 left-1/2 -translate-x-1/2 z-40 max-w-sm w-[92vw] bg-[#0D1016] text-white border border-white/15 rounded-2xl px-4 py-3 shadow-2xl flex items-center justify-between gap-3"
           >
             <div className="min-w-0">
               <p className="text-xs font-semibold text-emerald-400">Added to Shopping Bag</p>
@@ -2449,7 +2392,7 @@ export function LiveStorefront({
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 20 }}
             transition={{ duration: 0.2 }}
-            className="fixed bottom-5 left-1/2 -translate-x-1/2 z-40 max-w-md w-[92vw] bg-[#0D1016] text-white border border-white/15 rounded-2xl px-4 py-3 shadow-2xl flex items-center justify-between gap-3"
+            className="fixed bottom-16 md:bottom-5 left-1/2 -translate-x-1/2 z-40 max-w-md w-[92vw] bg-[#0D1016] text-white border border-white/15 rounded-2xl px-4 py-3 shadow-2xl flex items-center justify-between gap-3"
           >
             <div className="flex items-center gap-2.5 min-w-0">
               <ArrowLeftRight className="w-4 h-4 text-emerald-400 shrink-0" />
