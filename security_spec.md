@@ -7,6 +7,8 @@
 4. **Master Gate on Products**: `/stores/{storeId}/products/{productId}` requires the caller to own the parent store (`/stores/{storeId}`) on every write, and `product.storeId == storeId` and `product.ownerId` matches the parent store owner. Public shoppers may only read/list `active == true` products.
 5. **Order Confidentiality & Guest Checkout**: Anyone browsing a published storefront may create an order (`status == 'Pending'`) with valid bounded items (`<= 30`), valid parent store `ownerId`, and server `request.time` timestamps. Only the store owner or verified admin can read, list, or update order fulfillment status.
 6. **Terminal Order States**: Orders reaching `'Delivered'` or `'Cancelled'` cannot be modified further by store workflows (verified admin override permitted).
+7. **Account & Google Email Suspension Enforcement**: Only verified platform admins (`isAdmin()`) may create, update, list, or delete `/suspendedUsers/{userId}` and `/suspendedEmails/{emailKey}` records, and may never self-suspend. Suspended UIDs and suspended Google emails are blocked from creating, updating, or deleting merchants, stores, products, coupons, or store operational records.
+8. **Suspension PII Isolation**: Individual signed-in users may only `get` their own `/suspendedUsers/{uid}` or `/suspendedEmails/{emailKey}` document to render their lockout notice, and are denied `list` access or reading anyone else's suspension status.
 
 ## Dirty Dozen Adversarial Payloads
 1. Unauthenticated read of `/merchants/user-123` -> `PERMISSION_DENIED`
@@ -21,3 +23,6 @@
 10. Guest shopper reading `/stores/acme/orders/ord-1` (customer PII leak) -> `PERMISSION_DENIED`
 11. Guest shopper creating an order directly in `'Delivered'` status -> `PERMISSION_DENIED`
 12. Client forging `createdAt` timestamp instead of `request.time` -> `PERMISSION_DENIED`
+13. Non-admin attempting to read/list/write `/suspendedUsers` or `/suspendedEmails` -> `PERMISSION_DENIED`
+14. Suspended UID or suspended Google email attempting to create or edit a store or product -> `PERMISSION_DENIED`
+15. Suspended user attempting to `get` another user's `/suspendedEmails/{otherKey}` record -> `PERMISSION_DENIED`

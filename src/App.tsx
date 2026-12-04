@@ -1,9 +1,24 @@
 import { useEffect, useState } from 'react';
-import { onAuthStateChanged, signInWithPopup, signOut, User } from 'firebase/auth';
-import { Plus } from 'lucide-react';
+import {
+  createUserWithEmailAndPassword,
+  onAuthStateChanged,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
+  signInWithPopup,
+  signOut,
+  updateProfile,
+  User,
+} from 'firebase/auth';
+import { Ban, LogOut, Plus } from 'lucide-react';
 import { auth, googleProvider } from './lib/firebase';
-import { getMerchantProfile, subscribeToOwnerStores } from './lib/firestoreService';
-import { MerchantProfile, StoreData } from './types/commerce';
+import {
+  checkIsPlatformAdmin,
+  getMerchantProfile,
+  subscribeToMySuspension,
+  subscribeToOwnerStores,
+  syncMerchantGoogleEmail,
+} from './lib/firestoreService';
+import { ActiveSuspension, MerchantProfile, StoreData } from './types/commerce';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { LandingAuthView } from './components/LandingAuthView';
 import { OnboardingView } from './components/OnboardingView';
@@ -11,6 +26,7 @@ import { AppShell, WorkspaceMode } from './components/AppShell';
 import { BuilderStudio } from './components/BuilderStudio';
 import { LiveStorefront } from './components/LiveStorefront';
 import { AdminDashboard } from './components/AdminDashboard';
+import { PlatformAdminView } from './components/PlatformAdminView';
 
 type AppRoute =
   | { type: 'studio' }
@@ -71,6 +87,8 @@ function AppContent() {
   const [loadingProfile, setLoadingProfile] = useState(false);
   const [editingProfile, setEditingProfile] = useState(false);
   const [stores, setStores] = useState<StoreData[]>([]);
+  const [isPlatformAdmin, setIsPlatformAdmin] = useState(false);
+  const [suspension, setSuspension] = useState<ActiveSuspension | null>(null);
 
   const navigate = (path: string) => {
     window.history.pushState({}, '', path);
@@ -106,14 +124,23 @@ function AppContent() {
       if (!firebaseUser) {
         setMerchant(null);
         setStores([]);
+        setIsPlatformAdmin(false);
+        setSuspension(null);
         setLoadingProfile(false);
         return;
       }
 
       setLoadingProfile(true);
       try {
-        const profile = await getMerchantProfile(firebaseUser.uid);
+        const [profile, adminFlag] = await Promise.all([
+          getMerchantProfile(firebaseUser.uid),
+          checkIsPlatformAdmin(firebaseUser.uid, firebaseUser.email),
+        ]);
         setMerchant(profile);
+        setIsPlatformAdmin(adminFlag);
+        if (profile && firebaseUser.email && profile.googleEmail !== firebaseUser.email.toLowerCase()) {
+          void syncMerchantGoogleEmail(firebaseUser.uid, firebaseUser.email);
+        }
       } catch (err) {
         console.error('Error loading merchant profile:', err);
       } finally {
@@ -125,12 +152,56 @@ function AppContent() {
 
   useEffect(() => {
     if (!authReady || !user) return;
-    const unsub = subscribeToOwnerStores(user.uid, (ownerStores) => {
+    const unsubStores = subscribeToOwnerStores(user.uid, (ownerStores) => {
       setStores(ownerStores);
       setActiveStoreId((prev) => prev || ownerStores[0]?.id || null);
     });
-    return () => unsub();
+    const unsubSuspension = subscribeToMySuspension(user.uid, user.email, (active) => {
+      setSuspension(active);
+    });
+    return () => {
+      unsubStores();
+      unsubSuspension();
+    };
   }, [authReady, user]);
+
+  const mapFirebaseAuthError = (err: unknown): string => {
+    const code =
+      typeof err === 'object' && err !== null && 'code' in err
+        ? String((err as { code?: string }).code || '')
+        : '';
+    const msg = err instanceof Error ? err.message : '';
+
+    if (code === 'auth/operation-not-allowed' || msg.includes('operation-not-allowed')) {
+      return 'Email/Password sign-in is not enabled yet in Firebase Console (Authentication → Sign-in method → Email/Password). Please enable it or use Continue with Google.';
+    }
+    if (code === 'auth/email-already-in-use') {
+      return 'An account with this email already exists. Switch to Sign In instead.';
+    }
+    if (
+      code === 'auth/invalid-credential' ||
+      code === 'auth/wrong-password' ||
+      code === 'auth/user-not-found'
+    ) {
+      return 'Incorrect email or password. Please check your details and try again.';
+    }
+    if (code === 'auth/weak-password') {
+      return 'Password must be at least 6 characters long.';
+    }
+    if (code === 'auth/invalid-email') {
+      return 'Please enter a valid email address.';
+    }
+    if (code === 'auth/too-many-requests') {
+      return 'Too many attempts. Please wait a moment and try again.';
+    }
+    if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+      return 'Google sign-in was cancelled. Please try again.';
+    }
+    if (code === 'auth/unauthorized-domain') {
+      return 'This domain is not yet added under Firebase Authentication → Settings → Authorized domains.';
+    }
+    return msg || 'Authentication failed. Please try again.';
+  };
 
   const handleSignIn = async () => {
     setAuthError('');
@@ -138,9 +209,52 @@ function AppContent() {
     try {
       await signInWithPopup(auth, googleProvider);
     } catch (err) {
-      setAuthError(
-        err instanceof Error ? err.message : 'Sign-in was cancelled or blocked.'
-      );
+      setAuthError(mapFirebaseAuthError(err));
+    } finally {
+      setSigningIn(false);
+    }
+  };
+
+  const handleEmailSignIn = async (email: string, password: string) => {
+    setAuthError('');
+    setSigningIn(true);
+    try {
+      await signInWithEmailAndPassword(auth, email.trim(), password);
+    } catch (err) {
+      setAuthError(mapFirebaseAuthError(err));
+    } finally {
+      setSigningIn(false);
+    }
+  };
+
+  const handleEmailSignUp = async (fullName: string, email: string, password: string) => {
+    setAuthError('');
+    setSigningIn(true);
+    try {
+      const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
+      if (fullName.trim()) {
+        await updateProfile(cred.user, { displayName: fullName.trim() });
+      }
+    } catch (err) {
+      setAuthError(mapFirebaseAuthError(err));
+    } finally {
+      setSigningIn(false);
+    }
+  };
+
+  const handlePasswordReset = async (email: string): Promise<boolean> => {
+    setAuthError('');
+    if (!email.trim()) {
+      setAuthError('Enter your email address first to reset your password.');
+      return false;
+    }
+    setSigningIn(true);
+    try {
+      await sendPasswordResetEmail(auth, email.trim());
+      return true;
+    } catch (err) {
+      setAuthError(mapFirebaseAuthError(err));
+      return false;
     } finally {
       setSigningIn(false);
     }
@@ -176,9 +290,66 @@ function AppContent() {
     return (
       <LandingAuthView
         onSignIn={handleSignIn}
+        onEmailSignIn={handleEmailSignIn}
+        onEmailSignUp={handleEmailSignUp}
+        onPasswordReset={handlePasswordReset}
         signingIn={signingIn}
         authError={authError}
+        onClearError={() => setAuthError('')}
       />
+    );
+  }
+
+  if (suspension && !isPlatformAdmin) {
+    return (
+      <div className="min-h-screen bg-[#F6F5F1] text-[#121417] flex items-center justify-center p-4">
+        <div className="bg-white border border-[#E4E2DC] rounded-2xl max-w-md w-full p-8 shadow-sm text-center space-y-5">
+          <div className="flex items-center justify-center gap-2.5">
+            <img
+              src="/assets/aistudio/Metallic_C_and_S_Emblem_88927f2e.png"
+              alt="Crecker Studio logo"
+              className="w-9 h-9 rounded-xl object-cover bg-black border border-black/10"
+            />
+            <span className="text-base font-bold tracking-tight">Crecker Studio</span>
+          </div>
+
+          <div className="w-12 h-12 rounded-2xl bg-rose-50 border border-rose-200 text-rose-600 flex items-center justify-center mx-auto">
+            <Ban className="w-6 h-6" />
+          </div>
+
+          <div className="space-y-2">
+            <h1 className="text-xl font-semibold text-[#121417]">
+              Account Suspended
+            </h1>
+            <p className="text-sm text-[#52565C] leading-relaxed">
+              Your {suspension.source === 'google' ? 'Google account' : 'Crecker Studio account'}{' '}
+              (<span className="font-medium text-[#121417]">{suspension.email || user.email}</span>) has been suspended by the platform administrator.
+            </p>
+          </div>
+
+          <div className="bg-rose-50/70 border border-rose-200 rounded-xl p-3.5 text-left">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-rose-800">
+              Reason
+            </p>
+            <p className="text-xs text-rose-950 mt-1 leading-relaxed">
+              {suspension.reason}
+            </p>
+          </div>
+
+          <p className="text-xs text-[#64686E]">
+            Contact <span className="font-medium text-[#121417]">{suspension.suspendedByEmail}</span> to request reactivation.
+          </p>
+
+          <button
+            type="button"
+            onClick={handleSignOut}
+            className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-[#0D1016] rounded-xl hover:bg-[#1C222E] transition-colors cursor-pointer"
+          >
+            <LogOut className="w-4 h-4" />
+            <span>Sign Out</span>
+          </button>
+        </div>
+      </div>
     );
   }
 
@@ -207,11 +378,13 @@ function AppContent() {
   const currentStore = stores.find((s) => s.id === effectiveStoreId) || null;
 
   const pageTitle =
-    effectiveMode === 'admin'
-      ? `${currentStore?.brandName || 'Store'} · Admin`
-      : effectiveMode === 'stores'
-        ? 'Storefronts'
-        : 'Builder Studio';
+    effectiveMode === 'platform' && isPlatformAdmin
+      ? 'Platform Admin'
+      : effectiveMode === 'admin'
+        ? `${currentStore?.brandName || 'Store'} · Admin`
+        : effectiveMode === 'stores'
+          ? 'Storefronts'
+          : 'Builder Studio';
 
   const headerAction =
     effectiveMode !== 'studio' ? (
@@ -238,6 +411,7 @@ function AppContent() {
       activeMode={effectiveMode}
       activeStoreId={effectiveStoreId}
       pageTitle={pageTitle}
+      isPlatformAdmin={isPlatformAdmin}
       headerAction={headerAction}
       onSelectMode={(mode) => {
         setWorkspaceMode(mode);
@@ -254,7 +428,13 @@ function AppContent() {
       onEditProfile={() => setEditingProfile(true)}
       onSignOut={handleSignOut}
     >
-      {effectiveMode === 'admin' && effectiveStoreId ? (
+      {effectiveMode === 'platform' && isPlatformAdmin ? (
+        <PlatformAdminView
+          adminUid={user.uid}
+          adminEmail={user.email || ''}
+          onOpenStorefront={(slug) => navigate(`/store/${slug}`)}
+        />
+      ) : effectiveMode === 'admin' && effectiveStoreId ? (
         <AdminDashboard
           storeId={effectiveStoreId}
           ownerId={user.uid}

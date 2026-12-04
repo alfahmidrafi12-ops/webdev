@@ -9,6 +9,14 @@ service cloud.firestore {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
+    function isValidEmailKey(key) {
+      return key is string && key.size() >= 3 && key.size() <= 200 && key.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function emailToKey(email) {
+      return email.lower().replace('@', '_at_').replace('[.]', '_dot_').replace('[^a-z0-9_\\-]', '_');
+    }
+
     function incoming() {
       return request.resource.data;
     }
@@ -32,6 +40,20 @@ service cloud.firestore {
       );
     }
 
+    function isNotSuspended() {
+      return isSignedIn() &&
+        !exists(/databases/$(database)/documents/suspendedUsers/$(request.auth.uid)) &&
+        (
+          !('email' in request.auth.token) ||
+          !(request.auth.token.email is string) ||
+          !exists(/databases/$(database)/documents/suspendedEmails/$(emailToKey(request.auth.token.email)))
+        );
+    }
+
+    function isActiveVerified() {
+      return isVerified() && (isAdmin() || isNotSuspended());
+    }
+
     function isValidCurrency(c) {
       return c in ['USD', 'EUR', 'GBP', 'CAD', 'AUD', 'JPY', 'INR', 'BDT', 'AED', 'SGD'];
     }
@@ -42,7 +64,7 @@ service cloud.firestore {
         'country', 'defaultCurrency', 'primaryNiche',
         'onboardingCompleted', 'createdAt', 'updatedAt'
       ]) && data.keys().hasOnly([
-        'uid', 'ownerName', 'businessEmail', 'whatsappPhone',
+        'uid', 'ownerName', 'businessEmail', 'googleEmail', 'whatsappPhone',
         'country', 'defaultCurrency', 'primaryNiche',
         'onboardingCompleted', 'createdAt', 'updatedAt'
       ]) &&
@@ -50,11 +72,42 @@ service cloud.firestore {
       data.uid == request.auth.uid &&
       data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 120 &&
       data.businessEmail is string && data.businessEmail.size() >= 3 && data.businessEmail.size() <= 160 &&
+      (!('googleEmail' in data) || (data.googleEmail is string && data.googleEmail.size() >= 3 && data.googleEmail.size() <= 160)) &&
       data.whatsappPhone is string && data.whatsappPhone.size() >= 3 && data.whatsappPhone.size() <= 40 &&
       data.country is string && data.country.size() >= 2 && data.country.size() <= 80 &&
       data.defaultCurrency is string && isValidCurrency(data.defaultCurrency) &&
       data.primaryNiche is string && data.primaryNiche.size() >= 2 && data.primaryNiche.size() <= 100 &&
       data.onboardingCompleted is bool &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidSuspendedUser(data) {
+      return data.keys().hasAll([
+        'uid', 'email', 'reason', 'suspendedBy', 'suspendedByEmail', 'createdAt', 'updatedAt'
+      ]) && data.keys().hasOnly([
+        'uid', 'email', 'reason', 'suspendedBy', 'suspendedByEmail', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.uid) &&
+      data.email is string && data.email.size() <= 160 &&
+      data.reason is string && data.reason.size() >= 1 && data.reason.size() <= 300 &&
+      isValidId(data.suspendedBy) &&
+      data.suspendedByEmail is string && data.suspendedByEmail.size() >= 3 && data.suspendedByEmail.size() <= 160 &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidSuspendedEmail(data) {
+      return data.keys().hasAll([
+        'id', 'email', 'reason', 'suspendedBy', 'suspendedByEmail', 'createdAt', 'updatedAt'
+      ]) && data.keys().hasOnly([
+        'id', 'email', 'reason', 'suspendedBy', 'suspendedByEmail', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidEmailKey(data.id) &&
+      data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+      data.reason is string && data.reason.size() >= 1 && data.reason.size() <= 300 &&
+      isValidId(data.suspendedBy) &&
+      data.suspendedByEmail is string && data.suspendedByEmail.size() >= 3 && data.suspendedByEmail.size() <= 160 &&
       data.createdAt is timestamp &&
       data.updatedAt is timestamp;
     }
@@ -258,25 +311,84 @@ service cloud.firestore {
       data.updatedAt is timestamp;
     }
 
+    match /suspendedUsers/{userId} {
+      allow get: if isValidId(userId) && (
+        (isSignedIn() && request.auth.uid == userId) || isAdmin()
+      );
+      allow list: if isAdmin();
+      allow create: if isValidId(userId) &&
+        isValidSuspendedUser(incoming()) &&
+        incoming().uid == userId &&
+        incoming().uid != request.auth.uid &&
+        incoming().suspendedBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+      allow update: if isValidId(userId) &&
+        isValidSuspendedUser(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'email', 'reason', 'suspendedBy', 'suspendedByEmail', 'updatedAt'
+        ]) &&
+        isAdmin();
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    match /suspendedEmails/{emailKey} {
+      allow get: if isValidEmailKey(emailKey) && (
+        isAdmin() ||
+        (
+          isVerified() &&
+          'email' in request.auth.token &&
+          request.auth.token.email is string &&
+          emailKey == emailToKey(request.auth.token.email)
+        )
+      );
+      allow list: if isAdmin();
+      allow create: if isValidEmailKey(emailKey) &&
+        isValidSuspendedEmail(incoming()) &&
+        incoming().id == emailKey &&
+        incoming().email.lower() != 'alfahmidrafi2@gmail.com' &&
+        incoming().suspendedBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+      allow update: if isValidEmailKey(emailKey) &&
+        isValidSuspendedEmail(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().email == existing().email &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'reason', 'suspendedBy', 'suspendedByEmail', 'updatedAt'
+        ]) &&
+        isAdmin();
+      allow delete: if isValidEmailKey(emailKey) && isAdmin();
+    }
+
     match /merchants/{userId} {
       allow get: if isValidId(userId) && (
         (isSignedIn() && request.auth.uid == userId) || isAdmin()
       );
       allow list: if isAdmin();
-      allow create: if isVerified() && isValidId(userId) && request.auth.uid == userId &&
+      allow create: if isValidId(userId) && request.auth.uid == userId &&
         isValidMerchant(incoming()) &&
         incoming().createdAt == request.time &&
-        incoming().updatedAt == request.time;
-      allow update: if isVerified() && isValidId(userId) &&
-        (request.auth.uid == userId || isAdmin()) &&
+        incoming().updatedAt == request.time &&
+        isActiveVerified();
+      allow update: if isValidId(userId) &&
         isValidMerchant(incoming()) &&
+        (request.auth.uid == userId || isAdmin()) &&
         incoming().uid == existing().uid &&
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time &&
         incoming().diff(existing()).affectedKeys().hasOnly([
-          'ownerName', 'businessEmail', 'whatsappPhone', 'country',
+          'ownerName', 'businessEmail', 'googleEmail', 'whatsappPhone', 'country',
           'defaultCurrency', 'primaryNiche', 'onboardingCompleted', 'updatedAt'
-        ]);
+        ]) &&
+        isActiveVerified();
       allow delete: if isAdmin();
     }
 
@@ -289,14 +401,15 @@ service cloud.firestore {
       allow list: if existing().published == true ||
         (isSignedIn() && existing().ownerId == request.auth.uid) ||
         (isVerified() && request.auth.token.email == 'alfahmidrafi2@gmail.com');
-      allow create: if isVerified() && isValidId(storeId) &&
+      allow create: if isValidId(storeId) &&
         isValidStore(incoming()) &&
         incoming().id == storeId &&
         incoming().slug == storeId &&
         incoming().ownerId == request.auth.uid &&
         incoming().createdAt == request.time &&
-        incoming().updatedAt == request.time;
-      allow update: if isVerified() && isValidId(storeId) &&
+        incoming().updatedAt == request.time &&
+        isActiveVerified();
+      allow update: if isValidId(storeId) &&
         isValidStore(incoming()) &&
         (existing().ownerId == request.auth.uid || isAdmin()) &&
         incoming().id == existing().id &&
@@ -304,6 +417,7 @@ service cloud.firestore {
         incoming().ownerId == existing().ownerId &&
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time &&
+        isActiveVerified() &&
         (
           isAdmin() ||
           incoming().diff(existing()).affectedKeys().hasOnly([
@@ -314,7 +428,7 @@ service cloud.firestore {
             'categories', 'customDomain', 'published', 'updatedAt'
           ])
         );
-      allow delete: if isVerified() && isValidId(storeId) && (
+      allow delete: if isValidId(storeId) && isActiveVerified() && (
         existing().ownerId == request.auth.uid || isAdmin()
       );
 
@@ -327,22 +441,24 @@ service cloud.firestore {
         allow list: if existing().active == true ||
           (isSignedIn() && existing().ownerId == request.auth.uid) ||
           (isVerified() && request.auth.token.email == 'alfahmidrafi2@gmail.com');
-        allow create: if isVerified() && isValidId(storeId) && isValidId(productId) &&
+        allow create: if isValidId(storeId) && isValidId(productId) &&
           isValidProduct(incoming()) &&
           incoming().id == productId &&
           incoming().storeId == storeId &&
           incoming().ownerId == request.auth.uid &&
           incoming().createdAt == request.time &&
           incoming().updatedAt == request.time &&
+          isActiveVerified() &&
           exists(/databases/$(database)/documents/stores/$(storeId)) &&
           get(/databases/$(database)/documents/stores/$(storeId)).data.ownerId == request.auth.uid;
-        allow update: if isVerified() && isValidId(storeId) && isValidId(productId) &&
+        allow update: if isValidId(storeId) && isValidId(productId) &&
           isValidProduct(incoming()) &&
           incoming().id == existing().id &&
           incoming().storeId == existing().storeId &&
           incoming().ownerId == existing().ownerId &&
           incoming().createdAt == existing().createdAt &&
           incoming().updatedAt == request.time &&
+          isActiveVerified() &&
           (
             isAdmin() ||
             (
@@ -353,7 +469,7 @@ service cloud.firestore {
               ])
             )
           );
-        allow delete: if isVerified() && isValidId(storeId) && isValidId(productId) && (
+        allow delete: if isValidId(storeId) && isValidId(productId) && isActiveVerified() && (
           isAdmin() ||
           get(/databases/$(database)/documents/stores/$(storeId)).data.ownerId == request.auth.uid
         );
@@ -375,7 +491,7 @@ service cloud.firestore {
           exists(/databases/$(database)/documents/stores/$(storeId)) &&
           get(/databases/$(database)/documents/stores/$(storeId)).data.published == true &&
           get(/databases/$(database)/documents/stores/$(storeId)).data.ownerId == incoming().ownerId;
-        allow update: if isVerified() && isValidId(storeId) && isValidId(orderId) &&
+        allow update: if isValidId(storeId) && isValidId(orderId) &&
           isValidOrder(incoming()) &&
           incoming().id == existing().id &&
           incoming().orderNumber == existing().orderNumber &&
@@ -383,6 +499,7 @@ service cloud.firestore {
           incoming().ownerId == existing().ownerId &&
           incoming().createdAt == existing().createdAt &&
           incoming().updatedAt == request.time &&
+          isActiveVerified() &&
           (
             isAdmin() ||
             (
@@ -405,8 +522,9 @@ service cloud.firestore {
           exists(/databases/$(database)/documents/stores/$(storeId)) &&
           get(/databases/$(database)/documents/stores/$(storeId)).data.published == true &&
           get(/databases/$(database)/documents/stores/$(storeId)).data.ownerId == incoming().ownerId;
-        allow update: if isVerified() && isValidId(storeId) && isValidId(orderNumber) &&
+        allow update: if isValidId(storeId) && isValidId(orderNumber) &&
           isValidOrderStatusRecord(incoming()) &&
+          isActiveVerified() &&
           (get(/databases/$(database)/documents/stores/$(storeId)).data.ownerId == request.auth.uid || isAdmin()) &&
           incoming().id == existing().id &&
           incoming().orderNumber == existing().orderNumber &&
@@ -423,24 +541,26 @@ service cloud.firestore {
           isAdmin()
         );
         allow list: if (isSignedIn() && existing().ownerId == request.auth.uid) || isAdmin();
-        allow create: if isVerified() && isValidId(storeId) && isValidId(couponId) &&
+        allow create: if isValidId(storeId) && isValidId(couponId) &&
           isValidCoupon(incoming()) &&
           incoming().id == couponId &&
           incoming().storeId == storeId &&
           incoming().ownerId == request.auth.uid &&
           incoming().createdAt == request.time &&
           incoming().updatedAt == request.time &&
+          isActiveVerified() &&
           exists(/databases/$(database)/documents/stores/$(storeId)) &&
           get(/databases/$(database)/documents/stores/$(storeId)).data.ownerId == request.auth.uid;
-        allow update: if isVerified() && isValidId(storeId) && isValidId(couponId) &&
+        allow update: if isValidId(storeId) && isValidId(couponId) &&
           isValidCoupon(incoming()) &&
           incoming().id == existing().id &&
           incoming().storeId == existing().storeId &&
           incoming().ownerId == existing().ownerId &&
           incoming().createdAt == existing().createdAt &&
           incoming().updatedAt == request.time &&
+          isActiveVerified() &&
           (get(/databases/$(database)/documents/stores/$(storeId)).data.ownerId == request.auth.uid || isAdmin());
-        allow delete: if isVerified() && isValidId(storeId) && isValidId(couponId) && (
+        allow delete: if isValidId(storeId) && isValidId(couponId) && isActiveVerified() && (
           isAdmin() ||
           get(/databases/$(database)/documents/stores/$(storeId)).data.ownerId == request.auth.uid
         );
@@ -462,7 +582,7 @@ service cloud.firestore {
           incoming().createdAt == request.time &&
           exists(/databases/$(database)/documents/stores/$(storeId)) &&
           get(/databases/$(database)/documents/stores/$(storeId)).data.published == true;
-        allow delete: if isVerified() && isValidId(storeId) && isValidId(reviewId) && (
+        allow delete: if isValidId(storeId) && isValidId(reviewId) && isActiveVerified() && (
           isAdmin() ||
           get(/databases/$(database)/documents/stores/$(storeId)).data.ownerId == request.auth.uid
         );
@@ -478,7 +598,7 @@ service cloud.firestore {
           exists(/databases/$(database)/documents/stores/$(storeId)) &&
           get(/databases/$(database)/documents/stores/$(storeId)).data.published == true &&
           get(/databases/$(database)/documents/stores/$(storeId)).data.ownerId == incoming().ownerId;
-        allow delete: if isVerified() && isValidId(storeId) && isValidId(subscriberId) && (
+        allow delete: if isValidId(storeId) && isValidId(subscriberId) && isActiveVerified() && (
           isAdmin() ||
           get(/databases/$(database)/documents/stores/$(storeId)).data.ownerId == request.auth.uid
         );

@@ -409,7 +409,7 @@ async function startServer() {
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`Karto Studio server listening on http://0.0.0.0:${PORT}`);
+    console.log(`Crecker Studio server listening on http://0.0.0.0:${PORT}`);
   });
 }
 

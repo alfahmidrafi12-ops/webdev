@@ -63,9 +63,11 @@ export function OnboardingView({
 
     setSaving(true);
     try {
+      const googleEmailClean = initialEmail.trim().toLowerCase();
       const payload = {
         ownerName: ownerName.trim(),
         businessEmail: businessEmail.trim(),
+        ...(googleEmailClean.length >= 3 ? { googleEmail: googleEmailClean } : {}),
         whatsappPhone: whatsappPhone.trim(),
         country: country.trim(),
         defaultCurrency,
@@ -110,22 +112,22 @@ export function OnboardingView({
       </header>
 
       <main className="flex-1 flex items-center justify-center p-4 sm:p-8">
-        <div className="max-w-5xl w-full grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-          {/* Left: Live Merchant Identity Card */}
-          <div className="lg:col-span-5 bg-[#0D1016] text-white rounded-2xl p-6 sm:p-8 flex flex-col justify-between">
+        <div className="max-w-5xl w-full grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-stretch">
+          {/* Left on desktop / Second on mobile: Live Merchant Identity Card */}
+          <div className="order-2 lg:order-1 lg:col-span-5 bg-[#0D1016] text-white rounded-2xl p-5 sm:p-8 flex flex-col justify-between">
             <div>
               <div className="flex items-center gap-2 text-xs text-slate-400 mb-3">
                 <Building2 className="w-4 h-4 text-slate-300" />
                 <span>Merchant Identity Preview</span>
               </div>
-              <h2 className="text-2xl font-semibold tracking-tight leading-snug mb-2">
+              <h2 className="text-xl sm:text-2xl font-semibold tracking-tight leading-snug mb-1.5 sm:mb-2">
                 {ownerName.trim() || 'Your Name'}
               </h2>
               <p className="text-xs text-slate-400">
                 {businessEmail.trim() || 'hello@yourbrand.com'} · {country.trim() || 'Country'}
               </p>
 
-              <div className="mt-8 pt-6 border-t border-white/10 space-y-4">
+              <div className="mt-6 sm:mt-8 pt-5 sm:pt-6 border-t border-white/10 space-y-3.5 sm:space-y-4">
                 <div className="flex items-center justify-between text-xs">
                   <span className="text-slate-400 inline-flex items-center gap-2">
                     <Receipt className="w-3.5 h-3.5" />
@@ -158,17 +160,17 @@ export function OnboardingView({
               </div>
             </div>
 
-            <div className="mt-8 pt-5 border-t border-white/10 text-xs text-slate-400 leading-relaxed">
+            <div className="mt-6 sm:mt-8 pt-4 sm:pt-5 border-t border-white/10 text-xs text-slate-400 leading-relaxed">
               These defaults automatically pre-fill new storefronts you build, including checkout currency formatting and customer support links.
             </div>
           </div>
 
-          {/* Right: Onboarding Form */}
-          <div className="lg:col-span-7 bg-white border border-[#E4E2DC] rounded-2xl p-6 sm:p-8 shadow-sm">
+          {/* Right on desktop / First on mobile: Onboarding Form */}
+          <div className="order-1 lg:order-2 lg:col-span-7 bg-white border border-[#E4E2DC] rounded-2xl p-5 sm:p-8 shadow-sm">
             <h1 className="text-xl sm:text-2xl font-semibold text-[#121417] tracking-tight mb-1">
               Configure your business profile
             </h1>
-            <p className="text-xs sm:text-sm text-[#64686E] mb-6">
+            <p className="text-xs sm:text-sm text-[#64686E] mb-5 sm:mb-6">
               Set your merchant contact details, base currency, and catalog focus.
             </p>
 
@@ -268,13 +270,13 @@ export function OnboardingView({
 
               <div>
                 <span className="block text-xs text-slate-500 mb-2">Quick-fill niches</span>
-                <div className="flex flex-wrap gap-2">
+                <div className="flex overflow-x-auto scrollbar-none sm:flex-wrap gap-2 pb-1">
                   {NICHE_SUGGESTIONS.map((niche) => (
                     <button
                       key={niche}
                       type="button"
                       onClick={() => setPrimaryNiche(niche)}
-                      className={`min-h-[36px] px-3 py-1.5 text-xs rounded-xl border transition-colors cursor-pointer whitespace-nowrap ${
+                      className={`min-h-[38px] px-3 py-1.5 text-xs rounded-xl border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                         primaryNiche === niche
                           ? 'bg-[#0D1016] text-white border-[#0D1016]'
                           : 'bg-[#FAF9F6] text-slate-700 border-[#E4E2DC] hover:bg-slate-100'

@@ -15,6 +15,7 @@ import {
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from './firebase';
 import {
+  ActiveSuspension,
   CouponData,
   CurrencyCode,
   MerchantProfile,
@@ -29,8 +30,39 @@ import {
   StoreFeatures,
   StylePreset,
   SubscriberData,
+  SuspendedEmailRecord,
+  SuspendedUserRecord,
 } from '../types/commerce';
 import { slugifyBrand } from './storePresets';
+
+export const PLATFORM_ADMIN_EMAIL = 'alfahmidrafi2@gmail.com';
+
+export function isPlatformAdminEmail(email?: string | null): boolean {
+  return Boolean(email && email.trim().toLowerCase() === PLATFORM_ADMIN_EMAIL);
+}
+
+export function emailToSuspensionKey(email: string): string {
+  return email
+    .trim()
+    .toLowerCase()
+    .replace(/@/g, '_at_')
+    .replace(/\./g, '_dot_')
+    .replace(/[^a-z0-9_-]/g, '_')
+    .slice(0, 190);
+}
+
+export async function checkIsPlatformAdmin(
+  uid: string,
+  email?: string | null
+): Promise<boolean> {
+  if (isPlatformAdminEmail(email)) return true;
+  try {
+    const snap = await getDoc(doc(db, 'admins', uid));
+    return snap.exists();
+  } catch {
+    return false;
+  }
+}
 
 function sanitizeId(raw: string): string {
   return raw.replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 120) || 'item';
@@ -82,7 +114,8 @@ export async function saveMerchantProfile(
   try {
     const ref = doc(db, 'merchants', uid);
     const existing = await getDoc(ref);
-    const payload = {
+    const cleanGoogleEmail = (input.googleEmail || '').trim().toLowerCase().slice(0, 160);
+    const payload: Record<string, unknown> = {
       ownerName: ensureMinLen(input.ownerName, 1, 'Merchant', 120),
       businessEmail: ensureMinLen(input.businessEmail, 3, 'hello@store.com', 160),
       whatsappPhone: ensureMinLen(input.whatsappPhone, 3, '000', 40),
@@ -92,6 +125,9 @@ export async function saveMerchantProfile(
       onboardingCompleted: Boolean(input.onboardingCompleted),
       updatedAt: serverTimestamp(),
     };
+    if (cleanGoogleEmail.length >= 3) {
+      payload.googleEmail = cleanGoogleEmail;
+    }
 
     if (existing.exists()) {
       await updateDoc(ref, payload);
@@ -104,6 +140,19 @@ export async function saveMerchantProfile(
     }
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, path);
+  }
+}
+
+export async function syncMerchantGoogleEmail(uid: string, googleEmail: string): Promise<void> {
+  const clean = googleEmail.trim().toLowerCase().slice(0, 160);
+  if (clean.length < 3) return;
+  try {
+    await updateDoc(doc(db, 'merchants', uid), {
+      googleEmail: clean,
+      updatedAt: serverTimestamp(),
+    });
+  } catch {
+    // Skip quietly if offline or blocked
   }
 }
 
@@ -880,5 +929,291 @@ export async function deleteSubscriber(storeId: string, subscriberId: string): P
     await deleteDoc(doc(db, 'stores', storeId, 'subscribers', subscriberId));
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, path);
+  }
+}
+
+// Account & Google Email Suspension Monitoring (for signed-in user)
+export function subscribeToMySuspension(
+  uid: string,
+  email: string | null | undefined,
+  onData: (suspension: ActiveSuspension | null) => void
+): Unsubscribe {
+  let userRec: SuspendedUserRecord | null = null;
+  let emailRec: SuspendedEmailRecord | null = null;
+
+  const emit = () => {
+    if (userRec) {
+      onData({
+        source: 'account',
+        reason: userRec.reason,
+        email: userRec.email || email || '',
+        suspendedByEmail: userRec.suspendedByEmail,
+      });
+      return;
+    }
+    if (emailRec) {
+      onData({
+        source: 'google',
+        reason: emailRec.reason,
+        email: emailRec.email,
+        suspendedByEmail: emailRec.suspendedByEmail,
+      });
+      return;
+    }
+    onData(null);
+  };
+
+  const unsubUser = onSnapshot(
+    doc(db, 'suspendedUsers', uid),
+    (snap) => {
+      userRec = snap.exists() ? (snap.data() as SuspendedUserRecord) : null;
+      emit();
+    },
+    (err) => {
+      console.warn('Suspension UID listener notice:', err);
+    }
+  );
+
+  const cleanEmail = (email || '').trim().toLowerCase();
+  const emailKey = cleanEmail.length >= 3 ? emailToSuspensionKey(cleanEmail) : '';
+  let unsubEmail: Unsubscribe | null = null;
+  if (emailKey.length >= 3) {
+    unsubEmail = onSnapshot(
+      doc(db, 'suspendedEmails', emailKey),
+      (snap) => {
+        emailRec = snap.exists() ? (snap.data() as SuspendedEmailRecord) : null;
+        emit();
+      },
+      (err) => {
+        console.warn('Suspension Google email listener notice:', err);
+      }
+    );
+  }
+
+  return () => {
+    unsubUser();
+    if (unsubEmail) unsubEmail();
+  };
+}
+
+// Platform Super Admin Operations
+export function subscribeToAllMerchants(
+  onData: (merchants: MerchantProfile[]) => void
+): Unsubscribe {
+  const path = 'merchants';
+  return onSnapshot(
+    collection(db, 'merchants'),
+    (snapshot) => {
+      const list = snapshot.docs.map((d) => d.data() as MerchantProfile);
+      list.sort((a, b) => getTimestampMillis(b.createdAt) - getTimestampMillis(a.createdAt));
+      onData(list);
+    },
+    (err) => {
+      handleFirestoreError(err, OperationType.LIST, path);
+    }
+  );
+}
+
+export function subscribeToAllStoresForAdmin(
+  onData: (stores: StoreData[]) => void
+): Unsubscribe {
+  const path = 'stores';
+  return onSnapshot(
+    collection(db, 'stores'),
+    (snapshot) => {
+      const list = snapshot.docs.map((d) => d.data() as StoreData);
+      list.sort((a, b) => getTimestampMillis(b.createdAt) - getTimestampMillis(a.createdAt));
+      onData(list);
+    },
+    (err) => {
+      handleFirestoreError(err, OperationType.LIST, path);
+    }
+  );
+}
+
+export function subscribeToSuspendedUsers(
+  onData: (records: SuspendedUserRecord[]) => void
+): Unsubscribe {
+  const path = 'suspendedUsers';
+  return onSnapshot(
+    collection(db, 'suspendedUsers'),
+    (snapshot) => {
+      const list = snapshot.docs.map((d) => d.data() as SuspendedUserRecord);
+      list.sort((a, b) => getTimestampMillis(b.updatedAt) - getTimestampMillis(a.updatedAt));
+      onData(list);
+    },
+    (err) => {
+      handleFirestoreError(err, OperationType.LIST, path);
+    }
+  );
+}
+
+export function subscribeToSuspendedEmails(
+  onData: (records: SuspendedEmailRecord[]) => void
+): Unsubscribe {
+  const path = 'suspendedEmails';
+  return onSnapshot(
+    collection(db, 'suspendedEmails'),
+    (snapshot) => {
+      const list = snapshot.docs.map((d) => d.data() as SuspendedEmailRecord);
+      list.sort((a, b) => getTimestampMillis(b.updatedAt) - getTimestampMillis(a.updatedAt));
+      onData(list);
+    },
+    (err) => {
+      handleFirestoreError(err, OperationType.LIST, path);
+    }
+  );
+}
+
+export async function suspendAccountOrGoogleEmail(params: {
+  targetUid?: string;
+  targetEmail?: string;
+  reason: string;
+  adminUid: string;
+  adminEmail: string;
+  pauseOwnedStores?: boolean;
+}): Promise<void> {
+  const cleanReason = ensureMinLen(
+    params.reason,
+    1,
+    'Suspended by platform administrator.',
+    300
+  );
+  const cleanAdminEmail = ensureMinLen(params.adminEmail, 3, PLATFORM_ADMIN_EMAIL, 160);
+  const cleanTargetEmail = (params.targetEmail || '').trim().toLowerCase().slice(0, 160);
+  const cleanTargetUid = (params.targetUid || '').trim().slice(0, 128);
+
+  if (cleanTargetUid && cleanTargetUid === params.adminUid) {
+    throw new Error('You cannot suspend your own active platform admin account.');
+  }
+  if (cleanTargetEmail && cleanTargetEmail === PLATFORM_ADMIN_EMAIL) {
+    throw new Error('The primary platform admin Google account cannot be suspended.');
+  }
+  if (!cleanTargetUid && !cleanTargetEmail) {
+    throw new Error('Provide an account UID or Google email to suspend.');
+  }
+  if (cleanTargetEmail && (cleanTargetEmail.length < 3 || !cleanTargetEmail.includes('@'))) {
+    throw new Error('Enter a valid Google account email address.');
+  }
+
+  try {
+    if (cleanTargetUid) {
+      const uidRef = doc(db, 'suspendedUsers', cleanTargetUid);
+      const existingUid = await getDoc(uidRef);
+      const uidPayload = {
+        uid: cleanTargetUid,
+        email: cleanTargetEmail,
+        reason: cleanReason,
+        suspendedBy: params.adminUid,
+        suspendedByEmail: cleanAdminEmail,
+        updatedAt: serverTimestamp(),
+      };
+      if (existingUid.exists()) {
+        await updateDoc(uidRef, {
+          email: uidPayload.email,
+          reason: uidPayload.reason,
+          suspendedBy: uidPayload.suspendedBy,
+          suspendedByEmail: uidPayload.suspendedByEmail,
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        await setDoc(uidRef, {
+          ...uidPayload,
+          createdAt: serverTimestamp(),
+        });
+      }
+    }
+
+    if (cleanTargetEmail) {
+      const emailKey = emailToSuspensionKey(cleanTargetEmail);
+      const emailRef = doc(db, 'suspendedEmails', emailKey);
+      const existingEmail = await getDoc(emailRef);
+      if (existingEmail.exists()) {
+        await updateDoc(emailRef, {
+          reason: cleanReason,
+          suspendedBy: params.adminUid,
+          suspendedByEmail: cleanAdminEmail,
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        await setDoc(emailRef, {
+          id: emailKey,
+          email: cleanTargetEmail,
+          reason: cleanReason,
+          suspendedBy: params.adminUid,
+          suspendedByEmail: cleanAdminEmail,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+    }
+
+    if (params.pauseOwnedStores && cleanTargetUid) {
+      const storeSnap = await getDocs(
+        query(collection(db, 'stores'), where('ownerId', '==', cleanTargetUid))
+      );
+      if (!storeSnap.empty) {
+        const batch = writeBatch(db);
+        storeSnap.docs.forEach((storeDoc) => {
+          batch.update(storeDoc.ref, {
+            published: false,
+            updatedAt: serverTimestamp(),
+          });
+        });
+        await batch.commit();
+      }
+    }
+  } catch (err) {
+    if (
+      err instanceof Error &&
+      !err.message.includes('Firebase') &&
+      !err.message.includes('Missing or insufficient')
+    ) {
+      throw err;
+    }
+    handleFirestoreError(err, OperationType.WRITE, 'suspendedUsers');
+  }
+}
+
+export async function unsuspendAccount(params: {
+  uid?: string;
+  emails?: string[];
+  emailKey?: string;
+}): Promise<void> {
+  try {
+    if (params.uid) {
+      await deleteDoc(doc(db, 'suspendedUsers', params.uid));
+    }
+    if (params.emailKey) {
+      await deleteDoc(doc(db, 'suspendedEmails', params.emailKey));
+    }
+    if (params.emails && params.emails.length > 0) {
+      const uniqueKeys = Array.from(
+        new Set(
+          params.emails
+            .map((e) => e.trim().toLowerCase())
+            .filter((e) => e.length >= 3 && e.includes('@'))
+            .map((e) => emailToSuspensionKey(e))
+        )
+      );
+      await Promise.all(uniqueKeys.map((k) => deleteDoc(doc(db, 'suspendedEmails', k))));
+    }
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, 'suspendedUsers');
+  }
+}
+
+export async function adminSetStorePublished(
+  storeId: string,
+  published: boolean
+): Promise<void> {
+  const path = `stores/${storeId}`;
+  try {
+    await updateDoc(doc(db, 'stores', storeId), {
+      published,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
   }
 }

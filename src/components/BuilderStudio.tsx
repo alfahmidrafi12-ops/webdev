@@ -76,6 +76,7 @@ export function BuilderStudio({
   });
 
   const [storeSearch, setStoreSearch] = useState('');
+  const [mobileBuilderPane, setMobileBuilderPane] = useState<'customize' | 'preview'>('customize');
   const [previewDevice, setPreviewDevice] = useState<'desktop' | 'mobile'>('desktop');
   const [simBagCount, setSimBagCount] = useState(0);
   const [simSaved, setSimSaved] = useState<Record<string, boolean>>({});
@@ -142,9 +143,27 @@ export function BuilderStudio({
         }),
       });
 
-      const data = await response.json();
+      const rawBody = await response.text();
+      let data: Partial<GeneratedStorePayload> & { error?: string } = {};
+      if (rawBody) {
+        try {
+          data = JSON.parse(rawBody) as Partial<GeneratedStorePayload> & { error?: string };
+        } catch {
+          if (response.status === 404) {
+            throw new Error(
+              'Store generator API route (/api/generate-store) was not found. Redeploy with the /api folder and GEMINI_API_KEY configured.'
+            );
+          }
+          throw new Error(
+            `Store generator returned an unexpected response (HTTP ${response.status}). Please verify GEMINI_API_KEY in your hosting environment.`
+          );
+        }
+      }
+
       if (!response.ok) {
-        throw new Error(data.error || 'Storefront generation failed.');
+        throw new Error(
+          data.error || `Storefront generation failed (HTTP ${response.status}).`
+        );
       }
 
       const generated = data as GeneratedStorePayload;
@@ -456,11 +475,43 @@ export function BuilderStudio({
           )}
         </section>
       ) : (
-        <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+        <div className="space-y-4">
+          {/* Mobile Builder Mode Toggle (Customize vs Live Simulator) */}
+          <div className="xl:hidden grid grid-cols-2 gap-1 p-1 bg-white border border-[#E4E2DC] rounded-2xl shadow-xs">
+            <button
+              type="button"
+              onClick={() => setMobileBuilderPane('customize')}
+              className={`min-h-[42px] px-3 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+                mobileBuilderPane === 'customize'
+                  ? 'bg-[#0D1016] text-white'
+                  : 'text-[#64686E] hover:text-[#121417]'
+              }`}
+            >
+              Customize Brand
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMobileBuilderPane('preview');
+                setPreviewDevice('mobile');
+              }}
+              className={`min-h-[42px] px-3 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+                mobileBuilderPane === 'preview'
+                  ? 'bg-[#0D1016] text-white'
+                  : 'text-[#64686E] hover:text-[#121417]'
+              }`}
+            >
+              Live Preview
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
           {/* Left: Tactile Studio Inspector Form */}
           <form
             onSubmit={handleGenerateSite}
-            className="xl:col-span-7 bg-white border border-[#E4E2DC] rounded-2xl p-5 sm:p-7 space-y-6 shadow-xs"
+            className={`xl:col-span-7 bg-white border border-[#E4E2DC] rounded-2xl p-5 sm:p-7 space-y-6 shadow-xs ${
+              mobileBuilderPane === 'customize' ? 'block' : 'hidden xl:block'
+            }`}
           >
             <div className="flex items-start justify-between gap-4">
               <div>
@@ -479,7 +530,7 @@ export function BuilderStudio({
             {/* Quick Brand Starters */}
             <div>
               <p className="text-xs font-medium text-[#64686E] mb-2">Quick-Start Brand Kits</p>
-              <div className="flex flex-wrap gap-1.5">
+              <div className="flex overflow-x-auto scrollbar-none sm:flex-wrap gap-2 pb-1">
                 {BRAND_STARTER_TEMPLATES.map((tpl) => {
                   const active = brandName === tpl.brandName && stylePreset === tpl.stylePreset;
                   return (
@@ -782,7 +833,11 @@ export function BuilderStudio({
           </form>
 
           {/* Right: Obsidian Hardware & Browser Simulator */}
-          <aside className="xl:col-span-5 xl:sticky xl:top-4 space-y-4">
+          <aside
+            className={`xl:col-span-5 xl:sticky xl:top-4 space-y-4 ${
+              mobileBuilderPane === 'preview' ? 'block' : 'hidden xl:block'
+            }`}
+          >
             <div className="bg-[#0D1016] border border-white/10 rounded-2xl overflow-hidden shadow-xl">
               <div className="px-4 py-3 border-b border-white/10 flex items-center justify-between">
                 <div className="min-w-0">
@@ -979,6 +1034,7 @@ export function BuilderStudio({
               </div>
             </div>
           </aside>
+          </div>
         </div>
       )}
 

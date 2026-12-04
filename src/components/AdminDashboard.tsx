@@ -428,7 +428,7 @@ export function AdminDashboard({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 shrink-0 w-full lg:w-auto">
             <button
               type="button"
               onClick={async () => {
@@ -437,7 +437,7 @@ export function AdminDashboard({
                 }
                 setShareModalOpen(true);
               }}
-              className={`min-h-[40px] inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-xl cursor-pointer transition-colors ${
+              className={`col-span-2 sm:col-span-1 min-h-[42px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-xl cursor-pointer transition-colors ${
                 store.published
                   ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-400/30 hover:bg-emerald-500/25'
                   : 'bg-emerald-500 text-white hover:bg-emerald-600'
@@ -449,7 +449,7 @@ export function AdminDashboard({
             <button
               type="button"
               onClick={handleCopyStoreLink}
-              className="min-h-[40px] inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-200 bg-white/10 border border-white/10 rounded-xl hover:bg-white/15 cursor-pointer"
+              className="min-h-[42px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-200 bg-white/10 border border-white/10 rounded-xl hover:bg-white/15 cursor-pointer"
             >
               {copiedLink ? (
                 <>
@@ -468,7 +468,7 @@ export function AdminDashboard({
               onClick={async () => {
                 await downloadStandaloneStorefront(store, products);
               }}
-              className="min-h-[40px] inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-200 bg-white/10 border border-white/10 rounded-xl hover:bg-white/15 cursor-pointer"
+              className="min-h-[42px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-200 bg-white/10 border border-white/10 rounded-xl hover:bg-white/15 cursor-pointer"
               title="Download standalone index.html website to host anywhere"
             >
               <Download className="w-3.5 h-3.5" />
@@ -478,7 +478,7 @@ export function AdminDashboard({
               href={getDevTabStoreUrl(store.slug)}
               target="_blank"
               rel="noopener noreferrer"
-              className="min-h-[40px] inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-[#0D1016] bg-white rounded-xl hover:bg-slate-100"
+              className="min-h-[42px] inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold text-[#0D1016] bg-white rounded-xl hover:bg-slate-100"
               title="Open standalone storefront in a new browser tab"
             >
               <span>New Tab</span>
@@ -487,7 +487,7 @@ export function AdminDashboard({
             <button
               type="button"
               onClick={() => onOpenStorefront(store.slug)}
-              className="min-h-[40px] inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-200 bg-white/10 border border-white/10 rounded-xl hover:bg-white/15 cursor-pointer"
+              className="min-h-[42px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-200 bg-white/10 border border-white/10 rounded-xl hover:bg-white/15 cursor-pointer"
             >
               <span>Preview</span>
             </button>
@@ -496,7 +496,7 @@ export function AdminDashboard({
       </div>
 
       {/* Segmented App Sub-Navigation */}
-      <div className="flex items-center gap-1 p-1 bg-white border border-[#E4E2DC] rounded-2xl overflow-x-auto shadow-xs">
+      <div className="flex items-center gap-1 p-1 bg-white border border-[#E4E2DC] rounded-2xl overflow-x-auto scrollbar-none shadow-xs">
         {(
           [
             ['overview', 'Overview', LayoutDashboard],
@@ -510,7 +510,7 @@ export function AdminDashboard({
             key={id}
             type="button"
             onClick={() => setSection(id)}
-            className={`min-h-[40px] flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+            className={`min-h-[42px] flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               section === id
                 ? 'bg-[#0D1016] text-white'
                 : 'text-[#64686E] hover:text-[#121417] hover:bg-[#F6F5F1]'
@@ -539,28 +539,28 @@ export function AdminDashboard({
       {section === 'overview' && (
         <div className="space-y-5">
           {/* Architectural 4-Column KPI Grid */}
-          <div className="bg-white border border-[#E4E2DC] rounded-2xl grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-[#ECEAE4] overflow-hidden">
-            <div className="p-5">
+          <div className="bg-[#ECEAE4] border border-[#E4E2DC] rounded-2xl grid grid-cols-2 lg:grid-cols-4 gap-px overflow-hidden shadow-xs">
+            <div className="p-4 sm:p-5 bg-white">
               <p className="text-xs text-[#64686E] mb-1.5">Gross Revenue</p>
-              <p className="text-xl sm:text-2xl font-semibold text-[#121417] font-mono-tabular">
+              <p className="text-lg sm:text-2xl font-semibold text-[#121417] font-mono-tabular truncate">
                 {formatMoney(metrics.revenue, store.currency)}
               </p>
             </div>
-            <div className="p-5">
+            <div className="p-4 sm:p-5 bg-white">
               <p className="text-xs text-[#64686E] mb-1.5">Total Orders</p>
-              <p className="text-xl sm:text-2xl font-semibold text-[#121417] font-mono-tabular">
+              <p className="text-lg sm:text-2xl font-semibold text-[#121417] font-mono-tabular">
                 {metrics.orderCount}
               </p>
             </div>
-            <div className="p-5">
+            <div className="p-4 sm:p-5 bg-white">
               <p className="text-xs text-[#64686E] mb-1.5">Avg Order Value</p>
-              <p className="text-xl sm:text-2xl font-semibold text-[#121417] font-mono-tabular">
+              <p className="text-lg sm:text-2xl font-semibold text-[#121417] font-mono-tabular truncate">
                 {formatMoney(metrics.aov, store.currency)}
               </p>
             </div>
-            <div className="p-5">
+            <div className="p-4 sm:p-5 bg-white">
               <p className="text-xs text-[#64686E] mb-1.5">Active Catalog</p>
-              <p className="text-xl sm:text-2xl font-semibold text-[#121417] font-mono-tabular">
+              <p className="text-lg sm:text-2xl font-semibold text-[#121417] font-mono-tabular">
                 {metrics.activeProducts} / {metrics.totalProducts}
               </p>
             </div>
@@ -1863,8 +1863,20 @@ function ProductEditorModal({
           stylePreset: store.stylePreset,
         }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Could not generate copy.');
+      const rawBody = await res.text();
+      let data: { description?: string; sku?: string; error?: string } = {};
+      if (rawBody) {
+        try {
+          data = JSON.parse(rawBody) as { description?: string; sku?: string; error?: string };
+        } catch {
+          throw new Error(
+            res.status === 404
+              ? 'AI copy helper endpoint (/api/enhance-product) was not found on this deployment.'
+              : `AI copy helper returned an unexpected response (HTTP ${res.status}).`
+          );
+        }
+      }
+      if (!res.ok) throw new Error(data.error || `Could not generate copy (HTTP ${res.status}).`);
       if (data.description) setDescription(data.description);
       if (data.sku && !sku.trim()) setSku(data.sku);
     } catch (err) {

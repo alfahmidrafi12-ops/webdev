@@ -1,19 +1,22 @@
 import {
+  Check,
   ChevronDown,
   ExternalLink,
   LayoutDashboard,
   LogOut,
   Plus,
   Settings,
+  ShieldCheck,
   Sparkles,
   Store,
   UserCircle2,
+  X,
 } from 'lucide-react';
 import { useState } from 'react';
 import { MerchantProfile, StoreData } from '../types/commerce';
 import { BrandMark } from './BrandMark';
 
-export type WorkspaceMode = 'studio' | 'stores' | 'admin';
+export type WorkspaceMode = 'studio' | 'stores' | 'admin' | 'platform';
 
 interface AppShellProps {
   merchant: MerchantProfile;
@@ -21,6 +24,7 @@ interface AppShellProps {
   activeMode: WorkspaceMode;
   activeStoreId: string | null;
   pageTitle: string;
+  isPlatformAdmin?: boolean;
   headerAction?: React.ReactNode;
   onSelectMode: (mode: WorkspaceMode) => void;
   onSelectStoreAdmin: (storeId: string) => void;
@@ -36,6 +40,7 @@ export function AppShell({
   activeMode,
   activeStoreId,
   pageTitle,
+  isPlatformAdmin = false,
   headerAction,
   onSelectMode,
   onSelectStoreAdmin,
@@ -45,6 +50,7 @@ export function AppShell({
   children,
 }: AppShellProps) {
   const [switcherOpen, setSwitcherOpen] = useState(false);
+  const [mobileSwitcherOpen, setMobileSwitcherOpen] = useState(false);
 
   const selectedStore =
     stores.find((s) => s.id === activeStoreId) || stores[0] || null;
@@ -209,6 +215,21 @@ export function AppShell({
               </span>
             </button>
           )}
+
+          {isPlatformAdmin && (
+            <button
+              type="button"
+              onClick={() => onSelectMode('platform')}
+              className={`w-full min-h-[42px] px-3 py-2 rounded-xl flex items-center gap-2.5 text-sm font-medium transition-colors cursor-pointer mt-2 border-t border-white/10 pt-3 ${
+                activeMode === 'platform'
+                  ? 'bg-amber-400 text-[#0D1016] font-semibold shadow-sm'
+                  : 'text-amber-300 hover:text-amber-200 hover:bg-white/[0.07]'
+              }`}
+            >
+              <ShieldCheck className="w-4 h-4" />
+              <span>Platform Admin</span>
+            </button>
+          )}
         </nav>
 
         {/* Bottom Merchant Profile Card */}
@@ -244,19 +265,32 @@ export function AppShell({
       {/* Main Viewport Column */}
       <div className="flex-1 min-w-0 flex flex-col h-full overflow-hidden">
         {/* Compact App Top Bar */}
-        <header className="h-[52px] lg:h-14 bg-[#F6F5F1]/90 backdrop-blur-md border-b border-[#E4E2DC] px-4 lg:px-6 flex items-center justify-between gap-4 shrink-0 z-20">
+        <header className="h-[52px] lg:h-14 bg-white/85 lg:bg-[#F6F5F1]/90 backdrop-blur-md border-b border-[#E4E2DC] px-3.5 lg:px-6 flex items-center justify-between gap-3 shrink-0 z-20">
           <div className="flex items-center gap-2.5 min-w-0">
             <img
               src="/assets/aistudio/Metallic_C_and_S_Emblem_88927f2e.png"
               alt="Crecker Studio logo"
               className="lg:hidden w-7 h-7 rounded-lg object-cover bg-black shrink-0 border border-black/10"
             />
-            <h1 className="text-sm sm:text-base font-semibold text-[#121417] truncate">
-              {pageTitle}
-            </h1>
+            <div className="min-w-0">
+              <h1 className="text-sm sm:text-base font-semibold text-[#121417] truncate">
+                {pageTitle}
+              </h1>
+            </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            {stores.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setMobileSwitcherOpen(true)}
+                className="lg:hidden min-h-[36px] max-w-[140px] inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-[#F6F5F1] border border-[#E4E2DC] text-xs font-medium text-[#121417] cursor-pointer"
+                aria-label="Switch store"
+              >
+                <span className="truncate">{selectedStore?.brandName || 'Stores'}</span>
+                <ChevronDown className="w-3.5 h-3.5 text-[#64686E] shrink-0" />
+              </button>
+            )}
             {headerAction}
             <button
               type="button"
@@ -275,18 +309,106 @@ export function AppShell({
         </div>
       </div>
 
+      {/* Mobile Store Switcher Bottom Sheet */}
+      {mobileSwitcherOpen && (
+        <div
+          className="lg:hidden fixed inset-0 z-50 bg-slate-950/55 backdrop-blur-[2px] flex items-end justify-center"
+          onClick={() => setMobileSwitcherOpen(false)}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Switch Storefront"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full bg-[#0D1016] text-white rounded-t-3xl border-t border-white/15 p-4 pb-7 shadow-2xl max-h-[75vh] flex flex-col"
+          >
+            <div className="w-10 h-1.5 bg-white/20 rounded-full mx-auto mb-3" />
+            <div className="flex items-center justify-between pb-3 border-b border-white/10">
+              <div>
+                <h2 className="text-sm font-semibold text-white">Your Storefronts</h2>
+                <p className="text-[11px] text-slate-400">{stores.length} workspaces available</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMobileSwitcherOpen(false)}
+                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-slate-300 hover:bg-white/10 cursor-pointer"
+                aria-label="Close store switcher"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="py-3 space-y-1.5 overflow-y-auto">
+              {stores.map((s) => {
+                const isActive = selectedStore?.id === s.id;
+                return (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => {
+                      setMobileSwitcherOpen(false);
+                      onSelectStoreAdmin(s.id);
+                    }}
+                    className={`w-full min-h-[52px] px-3 py-2.5 rounded-2xl flex items-center justify-between gap-3 text-left transition-colors cursor-pointer ${
+                      isActive
+                        ? 'bg-white text-[#0D1016]'
+                        : 'bg-white/[0.05] text-white hover:bg-white/10'
+                    }`}
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <BrandMark
+                        logoType={s.logoType}
+                        logoIcon={s.logoIcon}
+                        logoUrl={s.logoUrl}
+                        accentColor={s.accentColor}
+                        brandName={s.brandName}
+                        size="sm"
+                      />
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold truncate">{s.brandName}</p>
+                        <p className={`text-[11px] truncate ${isActive ? 'text-slate-600' : 'text-slate-400'}`}>
+                          {s.published ? 'Live' : 'Paused'} · {s.currency}
+                        </p>
+                      </div>
+                    </div>
+                    {isActive && <Check className="w-4 h-4 text-[#0D1016] shrink-0" />}
+                  </button>
+                );
+              })}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                setMobileSwitcherOpen(false);
+                onSelectMode('studio');
+              }}
+              className="mt-1 w-full min-h-[46px] rounded-xl bg-amber-400 text-[#0D1016] text-xs font-bold flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Create New Storefront</span>
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Mobile Fixed Bottom Tab Bar (60px height, <= 15% aggregate sticky cap) */}
       <nav
         aria-label="Mobile Navigation"
-        className="lg:hidden fixed bottom-0 left-0 right-0 z-40 h-[60px] bg-[#0D1016]/95 text-white backdrop-blur-md border-t border-white/10 grid grid-cols-4 items-center px-1"
+        className={`lg:hidden fixed bottom-0 left-0 right-0 z-40 h-[60px] bg-[#0D1016]/95 text-white backdrop-blur-md border-t border-white/10 items-center px-1 grid ${
+          isPlatformAdmin ? 'grid-cols-5' : 'grid-cols-4'
+        }`}
       >
         <button
           type="button"
           onClick={() => onSelectMode('studio')}
-          className={`min-h-[44px] flex flex-col items-center justify-center cursor-pointer transition-colors ${
+          className={`relative min-h-[48px] flex flex-col items-center justify-center cursor-pointer transition-all active:scale-95 ${
             activeMode === 'studio' ? 'text-white' : 'text-slate-400'
           }`}
         >
+          {activeMode === 'studio' && (
+            <span className="absolute top-0 w-6 h-0.5 rounded-full bg-amber-400" />
+          )}
           <Sparkles className="w-5 h-5" />
           <span className="text-[10px] font-medium tracking-tight mt-0.5">Studio</span>
         </button>
@@ -294,10 +416,13 @@ export function AppShell({
         <button
           type="button"
           onClick={() => onSelectMode('stores')}
-          className={`min-h-[44px] flex flex-col items-center justify-center cursor-pointer transition-colors ${
+          className={`relative min-h-[48px] flex flex-col items-center justify-center cursor-pointer transition-all active:scale-95 ${
             activeMode === 'stores' ? 'text-white' : 'text-slate-400'
           }`}
         >
+          {activeMode === 'stores' && (
+            <span className="absolute top-0 w-6 h-0.5 rounded-full bg-amber-400" />
+          )}
           <Store className="w-5 h-5" />
           <span className="text-[10px] font-medium tracking-tight mt-0.5">Stores</span>
         </button>
@@ -306,18 +431,37 @@ export function AppShell({
           type="button"
           disabled={!selectedStore}
           onClick={() => selectedStore && onSelectStoreAdmin(selectedStore.id)}
-          className={`min-h-[44px] flex flex-col items-center justify-center disabled:opacity-35 cursor-pointer transition-colors ${
+          className={`relative min-h-[48px] flex flex-col items-center justify-center disabled:opacity-35 cursor-pointer transition-all active:scale-95 ${
             activeMode === 'admin' ? 'text-white' : 'text-slate-400'
           }`}
         >
+          {activeMode === 'admin' && (
+            <span className="absolute top-0 w-6 h-0.5 rounded-full bg-amber-400" />
+          )}
           <LayoutDashboard className="w-5 h-5" />
           <span className="text-[10px] font-medium tracking-tight mt-0.5">Admin</span>
         </button>
 
+        {isPlatformAdmin && (
+          <button
+            type="button"
+            onClick={() => onSelectMode('platform')}
+            className={`relative min-h-[48px] flex flex-col items-center justify-center cursor-pointer transition-all active:scale-95 ${
+              activeMode === 'platform' ? 'text-amber-300' : 'text-slate-400'
+            }`}
+          >
+            {activeMode === 'platform' && (
+              <span className="absolute top-0 w-6 h-0.5 rounded-full bg-amber-400" />
+            )}
+            <ShieldCheck className="w-5 h-5" />
+            <span className="text-[10px] font-medium tracking-tight mt-0.5">Platform</span>
+          </button>
+        )}
+
         <button
           type="button"
           onClick={onEditProfile}
-          className="min-h-[44px] flex flex-col items-center justify-center text-slate-400 hover:text-white cursor-pointer transition-colors"
+          className="min-h-[48px] flex flex-col items-center justify-center text-slate-400 hover:text-white cursor-pointer transition-all active:scale-95"
         >
           <UserCircle2 className="w-5 h-5" />
           <span className="text-[10px] font-medium tracking-tight mt-0.5">Account</span>

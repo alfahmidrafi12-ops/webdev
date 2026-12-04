@@ -21,6 +21,11 @@
           "minLength": 3,
           "maxLength": 160
         },
+        "googleEmail": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 160
+        },
         "whatsappPhone": {
           "type": "string",
           "minLength": 3,
@@ -647,6 +652,107 @@
         "currency",
         "updatedAt"
       ]
+    },
+    "SuspendedUser": {
+      "title": "SuspendedUser",
+      "description": "Account suspension record keyed by Firebase Auth UID, managed solely by platform admins.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "suspendedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "suspendedByEmail": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "email",
+        "reason",
+        "suspendedBy",
+        "suspendedByEmail",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SuspendedEmail": {
+      "title": "SuspendedEmail",
+      "description": "Google account email suspension record keyed by normalized email key, managed solely by platform admins.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 200,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "suspendedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "suspendedByEmail": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "email",
+        "reason",
+        "suspendedBy",
+        "suspendedByEmail",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -681,6 +787,14 @@
     "/stores/{storeId}/orderStatus/{orderNumber}": {
       "schema": { "$ref": "#/entities/OrderStatusRecord" },
       "description": "Zero-PII public order tracking status keyed by order number."
+    },
+    "/suspendedUsers/{userId}": {
+      "schema": { "$ref": "#/entities/SuspendedUser" },
+      "description": "Suspended user account records enforced across Firestore rules."
+    },
+    "/suspendedEmails/{emailKey}": {
+      "schema": { "$ref": "#/entities/SuspendedEmail" },
+      "description": "Suspended Google account email records enforced across Firestore rules."
     }
   }
 }

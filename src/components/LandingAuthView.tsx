@@ -3,20 +3,52 @@ import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowRight,
   Check,
+  Eye,
+  EyeOff,
   Globe,
   Layers,
+  Lock,
+  Mail,
   Plus,
   ShieldCheck,
   ShoppingBag,
   Sparkles,
+  User as UserIcon,
 } from 'lucide-react';
 import { STYLE_PRESETS, getContrastTextColor } from '../lib/storePresets';
 import { StylePreset } from '../types/commerce';
 
 interface LandingAuthViewProps {
   onSignIn: () => void;
+  onEmailSignIn: (email: string, password: string) => Promise<void>;
+  onEmailSignUp: (fullName: string, email: string, password: string) => Promise<void>;
+  onPasswordReset: (email: string) => Promise<boolean>;
   signingIn: boolean;
   authError: string;
+  onClearError: () => void;
+}
+
+function GoogleMark() {
+  return (
+    <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+      <path
+        fill="#EA4335"
+        d="M12 5.04c1.94 0 3.51.68 4.74 1.81l3.52-3.52C18.14 1.38 15.3 0 12 0 7.31 0 3.26 2.69 1.29 6.62l4.1 3.18C6.37 6.95 8.95 5.04 12 5.04z"
+      />
+      <path
+        fill="#4285F4"
+        d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58l3.76 2.91c2.2-2.03 3.66-5.02 3.66-8.73z"
+      />
+      <path
+        fill="#FBBC05"
+        d="M5.39 14.2c-.24-.72-.38-1.49-.38-2.2s.14-1.48.38-2.2L1.29 6.62C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l4.1-3.18z"
+      />
+      <path
+        fill="#34A853"
+        d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.76-2.91c-1.08.72-2.45 1.16-4.17 1.16-3.05 0-5.63-1.91-6.61-4.76l-4.1 3.18C3.26 21.31 7.31 24 12 24z"
+      />
+    </svg>
+  );
 }
 
 const SHOWCASE_MODES: Array<{
@@ -153,9 +185,21 @@ const SHOWCASE_MODES: Array<{
 
 export function LandingAuthView({
   onSignIn,
+  onEmailSignIn,
+  onEmailSignUp,
+  onPasswordReset,
   signingIn,
   authError,
+  onClearError,
 }: LandingAuthViewProps) {
+  const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin');
+  const [fullName, setFullName] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [localError, setLocalError] = useState('');
+  const [resetSent, setResetSent] = useState(false);
+
   const [activeShowcaseIdx, setActiveShowcaseIdx] = useState(0);
   const [showcaseSurface, setShowcaseSurface] = useState<'storefront' | 'checkout'>('storefront');
   const [demoBagCount, setDemoBagCount] = useState(2);
@@ -165,38 +209,83 @@ export function LandingAuthView({
   const theme = STYLE_PRESETS[current.preset];
   const btnText = getContrastTextColor(theme.defaultAccent);
 
+  const switchAuthMode = (next: 'signin' | 'signup') => {
+    setAuthMode(next);
+    setLocalError('');
+    setResetSent(false);
+    onClearError();
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLocalError('');
+    setResetSent(false);
+    onClearError();
+
+    if (!email.trim() || !email.includes('@')) {
+      setLocalError('Please enter a valid email address.');
+      return;
+    }
+    if (password.length < 6) {
+      setLocalError('Password must be at least 6 characters.');
+      return;
+    }
+    if (authMode === 'signup') {
+      if (fullName.trim().length < 2) {
+        setLocalError('Please enter your full name to create an account.');
+        return;
+      }
+      await onEmailSignUp(fullName, email, password);
+    } else {
+      await onEmailSignIn(email, password);
+    }
+  };
+
+  const handleForgotPassword = async () => {
+    setLocalError('');
+    setResetSent(false);
+    const ok = await onPasswordReset(email);
+    if (ok) {
+      setResetSent(true);
+    }
+  };
+
   const handleDemoAdd = (itemName: string) => {
     setDemoBagCount((c) => c + 1);
     setJustAddedDemo(itemName);
     setTimeout(() => setJustAddedDemo((prev) => (prev === itemName ? null : prev)), 1100);
   };
 
+  const displayedError = localError || authError;
+
   return (
     <div className="min-h-screen lg:h-screen lg:overflow-hidden bg-[#F6F5F1] text-[#121417] grid grid-cols-1 lg:grid-cols-12">
-      {/* Left: Editorial Sign-In Atelier */}
-      <div className="lg:col-span-5 bg-white border-b lg:border-b-0 lg:border-r border-[#E4E2DC] flex flex-col justify-between p-6 sm:p-10 lg:p-12">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
+      {/* Left: Editorial Sign-In & Create Account Atelier */}
+      <div className="lg:col-span-5 bg-white border-b lg:border-b-0 lg:border-r border-[#E4E2DC] flex flex-col justify-between p-5 sm:p-8 lg:p-10 lg:overflow-y-auto">
+        {/* Top Brand Row */}
+        <div className="flex items-center justify-between gap-4">
+          <div className="flex items-center gap-2.5 min-w-0">
             <img
               src="/assets/aistudio/Metallic_C_and_S_Emblem_88927f2e.png"
               alt="Crecker Studio logo"
               className="w-9 h-9 rounded-xl object-cover bg-black shrink-0 shadow-sm border border-black/10"
             />
-            <span className="text-base font-bold tracking-tight text-[#121417]">
+            <span className="text-base font-bold tracking-tight text-[#121417] whitespace-nowrap">
               Crecker Studio
             </span>
           </div>
-          <span className="text-xs font-medium text-[#64686E]">
+          <span className="text-xs font-medium text-[#64686E] whitespace-nowrap shrink-0">
             Commerce Platform
           </span>
         </div>
 
-        <div className="my-10 lg:my-0 max-w-md">
-          <p className="text-xs font-medium text-[#64686E] mb-3">
-            Storefront Builder · Checkout & Coupons · Merchant Admin
+        {/* Center Hero & Auth Card */}
+        <div className="my-6 lg:my-6 max-w-md w-full mx-auto lg:mx-0">
+          <p className="text-[11px] sm:text-xs font-medium text-[#64686E] mb-2">
+            Storefront Builder · Checkout &amp; Coupons · Merchant Admin
           </p>
           <h1
-            className="text-3xl sm:text-[2.65rem] font-semibold text-[#121417] tracking-tight leading-[1.06] mb-4"
+            className="text-[1.75rem] sm:text-[2.25rem] font-semibold text-[#121417] tracking-tight leading-[1.08] mb-2"
             style={{ textWrap: 'balance' }}
           >
             Build a{' '}
@@ -205,69 +294,234 @@ export function LandingAuthView({
             </span>{' '}
             storefront ready to sell today.
           </h1>
-          <p className="text-[15px] text-[#52565C] leading-relaxed mb-7">
-            Design your brand identity, generate tailored products with variants and reviews, publish an instant storefront link with promo codes and order tracking, and run fulfillment from one clean console.
+          <p className="text-xs sm:text-sm text-[#52565C] leading-relaxed mb-5">
+            Sign in to your workspace or create a merchant account to publish your live storefront.
           </p>
 
+          {/* Segmented Auth Mode Switcher: Sign In | Create Account */}
+          <div className="grid grid-cols-2 gap-1 p-1 bg-[#F2F0EA] rounded-xl mb-4">
+            <button
+              type="button"
+              onClick={() => switchAuthMode('signin')}
+              className={`min-h-[42px] px-3 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
+                authMode === 'signin'
+                  ? 'bg-white text-[#121417] shadow-xs'
+                  : 'text-[#64686E] hover:text-[#121417]'
+              }`}
+            >
+              Sign In
+            </button>
+            <button
+              type="button"
+              onClick={() => switchAuthMode('signup')}
+              className={`min-h-[42px] px-3 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
+                authMode === 'signup'
+                  ? 'bg-white text-[#121417] shadow-xs'
+                  : 'text-[#64686E] hover:text-[#121417]'
+              }`}
+            >
+              Create Account
+            </button>
+          </div>
+
+          {/* Email / Password Auth Form */}
+          <form onSubmit={handleSubmit} className="space-y-3">
+            {authMode === 'signup' && (
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Full Name
+                </label>
+                <div className="relative">
+                  <UserIcon className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    required
+                    autoComplete="name"
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    placeholder="Jordan Vance"
+                    className="w-full min-h-[46px] pl-10 pr-3.5 py-2.5 text-sm border border-[#E4E2DC] rounded-xl bg-[#FAF9F6] focus:bg-white focus:border-[#0D1016] focus:outline-none transition-colors"
+                  />
+                </div>
+              </div>
+            )}
+
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Email Address
+              </label>
+              <div className="relative">
+                <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="email"
+                  required
+                  autoComplete="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="you@brand.com"
+                  className="w-full min-h-[46px] pl-10 pr-3.5 py-2.5 text-sm border border-[#E4E2DC] rounded-xl bg-[#FAF9F6] focus:bg-white focus:border-[#0D1016] focus:outline-none transition-colors"
+                />
+              </div>
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between mb-1">
+                <label className="text-xs font-medium text-slate-700">
+                  Password
+                </label>
+                {authMode === 'signin' && (
+                  <button
+                    type="button"
+                    onClick={handleForgotPassword}
+                    disabled={signingIn}
+                    className="text-[11px] font-medium text-[#52565C] hover:text-[#121417] underline-offset-2 hover:underline cursor-pointer"
+                  >
+                    Forgot password?
+                  </button>
+                )}
+              </div>
+              <div className="relative">
+                <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  required
+                  minLength={6}
+                  autoComplete={authMode === 'signup' ? 'new-password' : 'current-password'}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder={authMode === 'signup' ? 'At least 6 characters' : 'Enter your password'}
+                  className="w-full min-h-[46px] pl-10 pr-11 py-2.5 text-sm border border-[#E4E2DC] rounded-xl bg-[#FAF9F6] focus:bg-white focus:border-[#0D1016] focus:outline-none transition-colors"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((s) => !s)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  className="w-10 h-10 absolute right-1 top-1/2 -translate-y-1/2 flex items-center justify-center text-slate-400 hover:text-slate-700 cursor-pointer"
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+            </div>
+
+            {displayedError && (
+              <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-xl px-3.5 py-2.5 leading-relaxed">
+                {displayedError}
+              </p>
+            )}
+
+            {resetSent && (
+              <p className="text-xs text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-xl px-3.5 py-2.5 leading-relaxed">
+                Password reset link sent to {email.trim()}. Check your inbox.
+              </p>
+            )}
+
+            <button
+              type="submit"
+              disabled={signingIn}
+              className="group w-full min-h-[48px] inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-semibold text-white bg-[#0D1016] rounded-xl hover:bg-[#1C222E] active:scale-[0.99] disabled:opacity-60 transition-all cursor-pointer shadow-xs"
+            >
+              <span>
+                {signingIn
+                  ? authMode === 'signup'
+                    ? 'Creating account...'
+                    : 'Signing in...'
+                  : authMode === 'signup'
+                    ? 'Create Account'
+                    : 'Sign In'}
+              </span>
+              <ArrowRight className="w-4 h-4 transition-transform duration-200 group-hover:translate-x-0.5" />
+            </button>
+          </form>
+
+          {/* Hairline Divider */}
+          <div className="my-4 flex items-center gap-3">
+            <span className="flex-1 h-px bg-[#ECEAE4]" />
+            <span className="text-[11px] font-medium text-[#7B7F86]">or</span>
+            <span className="flex-1 h-px bg-[#ECEAE4]" />
+          </div>
+
+          {/* Single Google Sign-In CTA */}
           <button
             type="button"
             onClick={onSignIn}
             disabled={signingIn}
-            className="group w-full min-h-[50px] inline-flex items-center justify-center gap-3 px-6 py-3.5 text-sm font-semibold text-white bg-[#0D1016] rounded-xl hover:bg-[#1C222E] active:scale-[0.99] disabled:opacity-60 transition-all cursor-pointer shadow-sm"
+            className="w-full min-h-[48px] inline-flex items-center justify-center gap-3 px-5 py-2.5 text-sm font-semibold text-[#121417] bg-white border border-[#D8D5CD] rounded-xl hover:bg-[#FAF9F6] active:scale-[0.99] disabled:opacity-60 transition-all cursor-pointer"
           >
-            <span>{signingIn ? 'Connecting workspace...' : 'Continue with Google'}</span>
-            <ArrowRight className="w-4 h-4 transition-transform duration-200 group-hover:translate-x-0.5" />
+            <GoogleMark />
+            <span>Continue with Google</span>
           </button>
 
-          {authError && (
-            <p className="mt-4 text-xs text-red-700 bg-red-50 border border-red-200 rounded-xl px-3.5 py-2.5">
-              {authError}
-            </p>
-          )}
+          {/* Mobile Compact Capability Strip */}
+          <div className="mt-6 pt-5 border-t border-[#ECEAE4] grid grid-cols-3 gap-2 sm:hidden">
+            <div className="p-2.5 rounded-xl bg-[#FAF9F6] border border-[#ECEAE4]">
+              <Sparkles className="w-4 h-4 text-[#121417] mb-1.5" />
+              <p className="text-[11px] font-semibold text-[#121417] leading-tight">
+                5 Store Themes
+              </p>
+              <p className="text-[10px] text-[#64686E] mt-0.5 leading-snug">
+                8 starter items
+              </p>
+            </div>
+            <div className="p-2.5 rounded-xl bg-[#FAF9F6] border border-[#ECEAE4]">
+              <Globe className="w-4 h-4 text-[#121417] mb-1.5" />
+              <p className="text-[11px] font-semibold text-[#121417] leading-tight">
+                Live Store Link
+              </p>
+              <p className="text-[10px] text-[#64686E] mt-0.5 leading-snug">
+                Order tracking
+              </p>
+            </div>
+            <div className="p-2.5 rounded-xl bg-[#FAF9F6] border border-[#ECEAE4]">
+              <ShieldCheck className="w-4 h-4 text-[#121417] mb-1.5" />
+              <p className="text-[11px] font-semibold text-[#121417] leading-tight">
+                Admin Console
+              </p>
+              <p className="text-[10px] text-[#64686E] mt-0.5 leading-snug">
+                Coupons &amp; CSV
+              </p>
+            </div>
+          </div>
 
-          <div className="mt-8 pt-6 border-t border-[#ECEAE4] space-y-4">
-            <div className="flex items-start gap-3">
-              <Sparkles className="w-4 h-4 text-[#121417] mt-0.5 shrink-0" />
-              <div>
-                <p className="text-xs font-semibold text-[#121417]">5 Complete Design Systems & 8-Item Catalogs</p>
-                <p className="text-xs text-[#64686E] mt-0.5">
-                  Tailored variants, compare-at pricing, customer reviews, wishlists, and promo codes out of the box.
-                </p>
-              </div>
+          {/* Tablet/Desktop Compact Capability Summary */}
+          <div className="hidden sm:grid grid-cols-3 gap-3 mt-6 pt-5 border-t border-[#ECEAE4]">
+            <div>
+              <p className="text-xs font-semibold text-[#121417]">5 Store Systems</p>
+              <p className="text-[11px] text-[#64686E] mt-0.5 leading-snug">
+                Catalog, variants &amp; promos
+              </p>
             </div>
-            <div className="flex items-start gap-3">
-              <Globe className="w-4 h-4 text-[#121417] mt-0.5 shrink-0" />
-              <div>
-                <p className="text-xs font-semibold text-[#121417]">Live Store Link, Order Tracking & Custom DNS</p>
-                <p className="text-xs text-[#64686E] mt-0.5">
-                  Instant shareable checkout link with Express Checkout, Cash on Delivery, and CNAME routing.
-                </p>
-              </div>
+            <div>
+              <p className="text-xs font-semibold text-[#121417]">Live Store Link</p>
+              <p className="text-[11px] text-[#64686E] mt-0.5 leading-snug">
+                Checkout &amp; custom DNS
+              </p>
             </div>
-            <div className="flex items-start gap-3">
-              <ShieldCheck className="w-4 h-4 text-[#121417] mt-0.5 shrink-0" />
-              <div>
-                <p className="text-xs font-semibold text-[#121417]">Commercial Merchant Console</p>
-                <p className="text-xs text-[#64686E] mt-0.5">
-                  Revenue analytics, low-stock alerts, coupon rules, CSV order exports, and subscriber management.
-                </p>
-              </div>
+            <div>
+              <p className="text-xs font-semibold text-[#121417]">Merchant Console</p>
+              <p className="text-[11px] text-[#64686E] mt-0.5 leading-snug">
+                Analytics &amp; CSV export
+              </p>
             </div>
           </div>
         </div>
 
-        <div className="text-xs text-[#7B7F86] flex items-center justify-between pt-4 border-t border-[#F0EEE9]">
+        <div className="hidden sm:flex text-xs text-[#7B7F86] items-center justify-between pt-3 border-t border-[#F0EEE9]">
           <span>Crecker Studio</span>
-          <span>Web & Mobile Commerce</span>
+          <span>Web &amp; Mobile Commerce</span>
         </div>
       </div>
 
       {/* Right: Interactive Obsidian Architectural Showcase Stage */}
-      <div className="lg:col-span-7 studio-grid-dark p-6 sm:p-10 lg:p-12 flex flex-col items-center justify-center overflow-hidden">
-        <div className="w-full max-w-2xl space-y-4">
+      <div className="lg:col-span-7 studio-grid-dark p-4 sm:p-10 lg:p-12 flex flex-col items-center justify-center overflow-hidden">
+        <div className="w-full max-w-2xl space-y-3.5 sm:space-y-4">
+          <div className="flex items-center justify-between lg:hidden px-0.5">
+            <span className="text-xs font-semibold text-white">Interactive Store Preview</span>
+            <span className="text-[11px] text-slate-400">Tap themes to explore</span>
+          </div>
+
           {/* Interactive Theme & Mode Switcher */}
-          <div className="flex flex-wrap items-center justify-between gap-2.5">
-            <div className="flex flex-wrap items-center gap-1 p-1 rounded-xl bg-white/[0.06] border border-white/10">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div className="flex items-center gap-1 p-1 rounded-xl bg-white/[0.06] border border-white/10 overflow-x-auto scrollbar-none">
               {SHOWCASE_MODES.map((item, idx) => {
                 const isActive = idx === activeShowcaseIdx;
                 return (
@@ -275,7 +529,7 @@ export function LandingAuthView({
                     key={item.preset}
                     type="button"
                     onClick={() => setActiveShowcaseIdx(idx)}
-                    className={`min-h-[32px] px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                    className={`min-h-[38px] sm:min-h-[34px] px-3 sm:px-2.5 py-1 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                       isActive
                         ? 'bg-white text-[#0D1016]'
                         : 'text-slate-300 hover:text-white'
@@ -287,11 +541,11 @@ export function LandingAuthView({
               })}
             </div>
 
-            <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-white/[0.06] border border-white/10">
+            <div className="grid grid-cols-2 sm:inline-flex items-center gap-1 p-1 rounded-xl bg-white/[0.06] border border-white/10 shrink-0">
               <button
                 type="button"
                 onClick={() => setShowcaseSurface('storefront')}
-                className={`min-h-[30px] px-2.5 py-1 rounded-lg text-[11px] font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                className={`min-h-[36px] sm:min-h-[30px] px-3 sm:px-2.5 py-1 rounded-lg text-xs sm:text-[11px] font-medium transition-colors whitespace-nowrap cursor-pointer ${
                   showcaseSurface === 'storefront' ? 'bg-white text-[#0D1016]' : 'text-slate-300 hover:text-white'
                 }`}
               >
@@ -300,11 +554,11 @@ export function LandingAuthView({
               <button
                 type="button"
                 onClick={() => setShowcaseSurface('checkout')}
-                className={`min-h-[30px] px-2.5 py-1 rounded-lg text-[11px] font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                className={`min-h-[36px] sm:min-h-[30px] px-3 sm:px-2.5 py-1 rounded-lg text-xs sm:text-[11px] font-medium transition-colors whitespace-nowrap cursor-pointer ${
                   showcaseSurface === 'checkout' ? 'bg-white text-[#0D1016]' : 'text-slate-300 hover:text-white'
                 }`}
               >
-                Cart & Track
+                Cart &amp; Track
               </button>
             </div>
           </div>
@@ -320,33 +574,49 @@ export function LandingAuthView({
               className="bg-[#141922] border border-white/12 rounded-2xl shadow-2xl overflow-hidden"
             >
               {/* App Window Chrome */}
-              <div className="h-11 px-4 border-b border-white/10 bg-[#0F131A] flex items-center justify-between">
-                <div className="flex items-center gap-2.5 min-w-0">
+              <div className="h-11 px-3.5 sm:px-4 border-b border-white/10 bg-[#0F131A] flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
                   <Layers className="w-4 h-4 text-slate-300 shrink-0" />
                   <span className="text-xs font-semibold text-white truncate">
                     {current.brand} · {current.promo}
                   </span>
                 </div>
-                <span className="text-xs font-mono-tabular text-slate-400 shrink-0">
+                <span className="text-[11px] sm:text-xs font-mono-tabular text-slate-400 shrink-0">
                   {current.slug}
                 </span>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-12">
-                {/* Embedded Admin Rail */}
-                <div className="sm:col-span-4 border-b sm:border-b-0 sm:border-r border-white/10 p-4 flex flex-col justify-between bg-[#10151D]">
+                {/* Mobile Compact Metrics Strip */}
+                <div className="sm:hidden px-3.5 py-2.5 border-b border-white/10 bg-[#10151D] flex items-center justify-between gap-3">
+                  <div>
+                    <p className="text-[10px] text-slate-400">Gross Volume</p>
+                    <p className="text-sm font-semibold text-white font-mono-tabular">
+                      {current.revenue}
+                    </p>
+                  </div>
+                  <div className="text-right">
+                    <p className="text-[10px] text-emerald-400">Published · Live Checkout</p>
+                    <p className="text-[11px] text-slate-300 font-mono-tabular">
+                      {current.orders} orders active
+                    </p>
+                  </div>
+                </div>
+
+                {/* Desktop Embedded Admin Rail */}
+                <div className="hidden sm:flex sm:col-span-4 border-r border-white/10 p-4 flex-col justify-between bg-[#10151D]">
                   <div className="space-y-1.5">
                     <div className="px-3 py-2 rounded-lg bg-white text-[#0D1016] text-xs font-semibold">
                       Overview
                     </div>
                     <div className="px-3 py-2 rounded-lg text-slate-300 text-xs font-medium">
-                      Catalog & Variants
+                      Catalog &amp; Variants
                     </div>
                     <div className="px-3 py-2 rounded-lg text-slate-300 text-xs font-medium">
                       Orders ({current.orders})
                     </div>
                     <div className="px-3 py-2 rounded-lg text-slate-300 text-xs font-medium">
-                      Promos & Subscribers
+                      Promos &amp; Subscribers
                     </div>
                   </div>
 
@@ -362,7 +632,7 @@ export function LandingAuthView({
                 </div>
 
                 {/* Live Interactive Storefront / Checkout Surface */}
-                <div className={`sm:col-span-8 p-5 space-y-4 ${theme.pageBg} ${theme.textPrimary}`}>
+                <div className={`sm:col-span-8 p-3.5 sm:p-5 space-y-3.5 sm:space-y-4 ${theme.pageBg} ${theme.textPrimary}`}>
                   <div className={`pb-2.5 border-b ${theme.border} flex items-center justify-between`}>
                     <span className={`text-sm font-semibold ${theme.headingClass}`}>
                       {current.brand}
@@ -372,7 +642,7 @@ export function LandingAuthView({
                       onClick={() =>
                         setShowcaseSurface((s) => (s === 'storefront' ? 'checkout' : 'storefront'))
                       }
-                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold cursor-pointer ${theme.radiusButton}`}
+                      className={`min-h-[34px] inline-flex items-center gap-1.5 px-3 py-1 text-[11px] font-semibold cursor-pointer ${theme.radiusButton}`}
                       style={{ backgroundColor: theme.defaultAccent, color: btnText }}
                     >
                       <ShoppingBag className="w-3 h-3" />
@@ -382,7 +652,7 @@ export function LandingAuthView({
 
                   {showcaseSurface === 'storefront' ? (
                     <>
-                      <div className={`h-36 ${theme.radiusCard} overflow-hidden relative border ${theme.border}`}>
+                      <div className={`h-32 sm:h-36 ${theme.radiusCard} overflow-hidden relative border ${theme.border}`}>
                         <img
                           src={theme.defaultHeroImage}
                           alt={current.brand}
@@ -400,7 +670,7 @@ export function LandingAuthView({
                         </div>
                       </div>
 
-                      <div className="grid grid-cols-2 gap-3">
+                      <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
                         {current.items.map((item) => {
                           const added = justAddedDemo === item.name;
                           return (
@@ -432,7 +702,7 @@ export function LandingAuthView({
                                   type="button"
                                   onClick={() => handleDemoAdd(item.name)}
                                   aria-label={`Add ${item.name} to demo bag`}
-                                  className={`w-7 h-7 shrink-0 flex items-center justify-center ${theme.radiusButton} cursor-pointer`}
+                                  className={`w-9 h-9 sm:w-7 sm:h-7 shrink-0 flex items-center justify-center ${theme.radiusButton} cursor-pointer`}
                                   style={{ backgroundColor: theme.defaultAccent, color: btnText }}
                                 >
                                   {added ? <Check className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}

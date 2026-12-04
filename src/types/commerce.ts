@@ -37,6 +37,7 @@ export interface MerchantProfile {
   uid: string;
   ownerName: string;
   businessEmail: string;
+  googleEmail?: string;
   whatsappPhone: string;
   country: string;
   defaultCurrency: CurrencyCode;
@@ -44,6 +45,33 @@ export interface MerchantProfile {
   onboardingCompleted: boolean;
   createdAt?: unknown;
   updatedAt?: unknown;
+}
+
+export interface SuspendedUserRecord {
+  uid: string;
+  email: string;
+  reason: string;
+  suspendedBy: string;
+  suspendedByEmail: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface SuspendedEmailRecord {
+  id: string;
+  email: string;
+  reason: string;
+  suspendedBy: string;
+  suspendedByEmail: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface ActiveSuspension {
+  source: 'account' | 'google';
+  reason: string;
+  email: string;
+  suspendedByEmail: string;
 }
 
 export interface StoreData {
