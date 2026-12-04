@@ -27,12 +27,14 @@ import {
 import {
   CouponData,
   CurrencyCode,
+  HeroLayout,
   OrderData,
   OrderStatus,
   ProductData,
   ReviewData,
   StoreData,
   StoreFeatures,
+  StoreFontPair,
   StylePreset,
   SubscriberData,
 } from '../types/commerce';
@@ -40,7 +42,9 @@ import {
   ACCENT_SWATCHES,
   compressImageFileToDataUrl,
   CURRENCY_OPTIONS,
+  FONT_PAIR_OPTIONS,
   formatMoney,
+  HERO_LAYOUT_OPTIONS,
   LOGO_ICON_OPTIONS,
   STUDIO_IMAGE_GALLERY,
   STYLE_PRESETS,
@@ -1398,6 +1402,12 @@ function StoreBrandingEditor({
   const [tagline, setTagline] = useState(store.tagline);
   const [stylePreset, setStylePreset] = useState<StylePreset>(store.stylePreset);
   const [accentColor, setAccentColor] = useState(store.accentColor);
+  const [fontPair, setFontPair] = useState<StoreFontPair>(
+    store.fontPair || STYLE_PRESETS[store.stylePreset]?.defaultFontPair || 'Couture'
+  );
+  const [heroLayout, setHeroLayout] = useState<HeroLayout>(
+    store.heroLayout || STYLE_PRESETS[store.stylePreset]?.defaultHeroLayout || 'Split'
+  );
   const [logoType, setLogoType] = useState<'icon' | 'image'>(store.logoType);
   const [logoIcon, setLogoIcon] = useState(store.logoIcon);
   const [logoUrl, setLogoUrl] = useState(store.logoUrl);
@@ -1452,6 +1462,8 @@ function StoreBrandingEditor({
         brandName: brandName.trim(),
         tagline: tagline.trim(),
         stylePreset,
+        fontPair,
+        heroLayout,
         accentColor,
         logoType,
         logoIcon,
@@ -1522,7 +1534,7 @@ function StoreBrandingEditor({
         </button>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div>
           <label className="block text-xs font-medium text-slate-700 mb-1.5">Brand Name</label>
           <input
@@ -1537,7 +1549,12 @@ function StoreBrandingEditor({
           <label className="block text-xs font-medium text-slate-700 mb-1.5">Design Style Preset</label>
           <select
             value={stylePreset}
-            onChange={(e) => setStylePreset(e.target.value as StylePreset)}
+            onChange={(e) => {
+              const nextPreset = e.target.value as StylePreset;
+              setStylePreset(nextPreset);
+              setFontPair(STYLE_PRESETS[nextPreset].defaultFontPair);
+              setHeroLayout(STYLE_PRESETS[nextPreset].defaultHeroLayout);
+            }}
             className="w-full min-h-[44px] px-3 py-2 text-sm border border-[#E4E2DC] rounded-xl bg-[#FAF9F6] focus:bg-white"
           >
             {(Object.keys(STYLE_PRESETS) as StylePreset[]).map((p) => (
@@ -1548,18 +1565,45 @@ function StoreBrandingEditor({
           </select>
         </div>
         <div>
-          <label className="block text-xs font-medium text-slate-700 mb-1.5">Currency</label>
+          <label className="block text-xs font-medium text-slate-700 mb-1.5">Typography Pairing</label>
           <select
-            value={currency}
-            onChange={(e) => setCurrency(e.target.value as CurrencyCode)}
+            value={fontPair}
+            onChange={(e) => setFontPair(e.target.value as StoreFontPair)}
             className="w-full min-h-[44px] px-3 py-2 text-sm border border-[#E4E2DC] rounded-xl bg-[#FAF9F6] focus:bg-white"
           >
-            {CURRENCY_OPTIONS.map((c) => (
-              <option key={c.code} value={c.code}>
-                {c.label}
+            {(Object.keys(FONT_PAIR_OPTIONS) as StoreFontPair[]).map((fp) => (
+              <option key={fp} value={fp}>
+                {FONT_PAIR_OPTIONS[fp].label} ({FONT_PAIR_OPTIONS[fp].fontNames})
               </option>
             ))}
           </select>
+        </div>
+        <div>
+          <label className="block text-xs font-medium text-slate-700 mb-1.5">Hero Layout &amp; Currency</label>
+          <div className="grid grid-cols-2 gap-2">
+            <select
+              value={heroLayout}
+              onChange={(e) => setHeroLayout(e.target.value as HeroLayout)}
+              className="w-full min-h-[44px] px-2.5 py-2 text-xs border border-[#E4E2DC] rounded-xl bg-[#FAF9F6] focus:bg-white"
+            >
+              {HERO_LAYOUT_OPTIONS.map((hl) => (
+                <option key={hl.id} value={hl.id}>
+                  {hl.label}
+                </option>
+              ))}
+            </select>
+            <select
+              value={currency}
+              onChange={(e) => setCurrency(e.target.value as CurrencyCode)}
+              className="w-full min-h-[44px] px-2.5 py-2 text-xs border border-[#E4E2DC] rounded-xl bg-[#FAF9F6] focus:bg-white"
+            >
+              {CURRENCY_OPTIONS.map((c) => (
+                <option key={c.code} value={c.code}>
+                  {c.code}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
       </div>
 

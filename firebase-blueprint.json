@@ -124,6 +124,14 @@
           "type": "string",
           "enum": ["Minimal Luxe", "Cyber Tech", "Warm Organic", "Street Bold", "Pastel Boutique"]
         },
+        "fontPair": {
+          "type": "string",
+          "enum": ["Couture", "Editorial", "Organic", "Tech", "Brutalist", "Modern"]
+        },
+        "heroLayout": {
+          "type": "string",
+          "enum": ["Split", "Cinematic", "Minimal"]
+        },
         "category": {
           "type": "string",
           "minLength": 2,

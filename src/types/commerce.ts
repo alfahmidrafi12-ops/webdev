@@ -17,6 +17,16 @@ export type StylePreset =
   | 'Street Bold'
   | 'Pastel Boutique';
 
+export type StoreFontPair =
+  | 'Couture'
+  | 'Editorial'
+  | 'Organic'
+  | 'Tech'
+  | 'Brutalist'
+  | 'Modern';
+
+export type HeroLayout = 'Split' | 'Cinematic' | 'Minimal';
+
 export type OrderStatus =
   | 'Pending'
   | 'Processing'
@@ -85,6 +95,8 @@ export interface StoreData {
   logoUrl: string;
   accentColor: string;
   stylePreset: StylePreset;
+  fontPair?: StoreFontPair;
+  heroLayout?: HeroLayout;
   category: string;
   currency: CurrencyCode;
   features: StoreFeatures;

@@ -18,6 +18,7 @@ import {
   ActiveSuspension,
   CouponData,
   CurrencyCode,
+  HeroLayout,
   MerchantProfile,
   OrderData,
   OrderItem,
@@ -28,6 +29,7 @@ import {
   ReviewData,
   StoreData,
   StoreFeatures,
+  StoreFontPair,
   StylePreset,
   SubscriberData,
   SuspendedEmailRecord,
@@ -179,6 +181,8 @@ export async function createStoreWithProducts(params: {
   logoUrl: string;
   accentColor: string;
   stylePreset: StylePreset;
+  fontPair?: StoreFontPair;
+  heroLayout?: HeroLayout;
   category: string;
   currency: CurrencyCode;
   features: StoreFeatures;
@@ -237,6 +241,8 @@ export async function createStoreWithProducts(params: {
     logoUrl: params.logoUrl.slice(0, 290000),
     accentColor: safeAccent,
     stylePreset: params.stylePreset,
+    ...(params.fontPair ? { fontPair: params.fontPair } : {}),
+    ...(params.heroLayout ? { heroLayout: params.heroLayout } : {}),
     category: cleanCategory,
     currency: params.currency,
     features: {
@@ -396,6 +402,8 @@ export async function updateStoreDetails(
       | 'logoUrl'
       | 'accentColor'
       | 'stylePreset'
+      | 'fontPair'
+      | 'heroLayout'
       | 'category'
       | 'currency'
       | 'features'

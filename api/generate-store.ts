@@ -43,12 +43,24 @@ async function readJsonBody(req: IncomingMessage & { body?: unknown }): Promise<
   return JSON.parse(raw) as Record<string, unknown>;
 }
 
-function getAiClient(): GoogleGenAI {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) {
-    throw new Error(
+class MissingApiKeyError extends Error {
+  code = 'MISSING_API_KEY';
+  constructor() {
+    super(
       'GEMINI_API_KEY is not configured on this server. Add GEMINI_API_KEY in Vercel Environment Variables or Settings > Secrets.'
     );
+  }
+}
+
+function getAiClient(): GoogleGenAI {
+  const apiKey = (
+    process.env.GEMINI_API_KEY ||
+    process.env.GOOGLE_API_KEY ||
+    process.env.API_KEY ||
+    ''
+  ).trim();
+  if (!apiKey) {
+    throw new MissingApiKeyError();
   }
   return new GoogleGenAI({
     apiKey,
@@ -369,11 +381,17 @@ export default async function handler(
       products,
     });
   } catch (err: unknown) {
+    const isMissingKey =
+      err instanceof MissingApiKeyError ||
+      (err instanceof Error && err.message.includes('GEMINI_API_KEY'));
     const friendly = extractFriendlyErrorMessage(
       err,
       'Storefront generation failed. Please try again.'
     );
     console.error('Vercel generate-store error:', err instanceof Error ? err.message : err);
-    sendJson(res, 502, { error: friendly });
+    sendJson(res, isMissingKey ? 503 : 502, {
+      error: friendly,
+      ...(isMissingKey ? { code: 'MISSING_API_KEY' } : {}),
+    });
   }
 }

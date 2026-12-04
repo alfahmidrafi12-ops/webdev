@@ -132,8 +132,8 @@ service cloud.firestore {
         'createdAt', 'updatedAt'
       ]) && data.keys().hasOnly([
         'id', 'slug', 'ownerId', 'brandName', 'tagline', 'logoType',
-        'logoIcon', 'logoUrl', 'accentColor', 'stylePreset', 'category',
-        'currency', 'features', 'whatsappNumber', 'heroTitle', 'heroSubtitle',
+        'logoIcon', 'logoUrl', 'accentColor', 'stylePreset', 'fontPair', 'heroLayout',
+        'category', 'currency', 'features', 'whatsappNumber', 'heroTitle', 'heroSubtitle',
         'heroCta', 'heroImage', 'brandStoryHeadline', 'brandStoryBody',
         'announcementText', 'categories', 'customDomain', 'published',
         'createdAt', 'updatedAt'
@@ -148,6 +148,8 @@ service cloud.firestore {
       data.logoUrl is string && data.logoUrl.size() <= 300000 &&
       data.accentColor is string && data.accentColor.size() <= 20 && data.accentColor.matches('^#[0-9a-fA-F]{6}$') &&
       data.stylePreset in ['Minimal Luxe', 'Cyber Tech', 'Warm Organic', 'Street Bold', 'Pastel Boutique'] &&
+      (!('fontPair' in data) || data.fontPair in ['Couture', 'Editorial', 'Organic', 'Tech', 'Brutalist', 'Modern']) &&
+      (!('heroLayout' in data) || data.heroLayout in ['Split', 'Cinematic', 'Minimal']) &&
       data.category is string && data.category.size() >= 2 && data.category.size() <= 80 &&
       data.currency is string && isValidCurrency(data.currency) &&
       isValidStoreFeatures(data.features) &&
@@ -422,7 +424,7 @@ service cloud.firestore {
           isAdmin() ||
           incoming().diff(existing()).affectedKeys().hasOnly([
             'brandName', 'tagline', 'logoType', 'logoIcon', 'logoUrl',
-            'accentColor', 'stylePreset', 'category', 'currency', 'features',
+            'accentColor', 'stylePreset', 'fontPair', 'heroLayout', 'category', 'currency', 'features',
             'whatsappNumber', 'heroTitle', 'heroSubtitle', 'heroCta', 'heroImage',
             'brandStoryHeadline', 'brandStoryBody', 'announcementText',
             'categories', 'customDomain', 'published', 'updatedAt'

@@ -83,77 +83,90 @@ interface PresetPalette {
   isDark: boolean;
 }
 
-function getStandalonePalette(stylePreset: StoreData['stylePreset']): PresetPalette {
+function getStandalonePalette(
+  stylePreset: StoreData['stylePreset'],
+  fontPair?: StoreData['fontPair']
+): PresetPalette {
+  const fontLookup: Record<string, { heading: string; body: string }> = {
+    Couture: { heading: "'Cormorant Garamond', Georgia, serif", body: "'Manrope', system-ui, sans-serif" },
+    Editorial: { heading: "'Playfair Display', Georgia, serif", body: "'Lora', Georgia, serif" },
+    Organic: { heading: "'Fraunces', Georgia, serif", body: "'DM Sans', system-ui, sans-serif" },
+    Tech: { heading: "'Space Grotesk', system-ui, sans-serif", body: "'Manrope', system-ui, sans-serif" },
+    Brutalist: { heading: "'Bebas Neue', Impact, sans-serif", body: "'Manrope', system-ui, sans-serif" },
+    Modern: { heading: "'Syne', system-ui, sans-serif", body: "'Plus Jakarta Sans', system-ui, sans-serif" },
+  };
+  const customFont = fontPair ? fontLookup[fontPair] : undefined;
+
   switch (stylePreset) {
     case 'Cyber Tech':
       return {
-        pageBg: '#09090B',
-        surfaceBg: '#121318',
-        cardBg: '#16181F',
-        textPrimary: '#F4F4F5',
-        textMuted: '#A1A1AA',
-        border: 'rgba(255,255,255,0.12)',
+        pageBg: '#090D16',
+        surfaceBg: '#101726',
+        cardBg: '#141C2E',
+        textPrimary: '#F1F5F9',
+        textMuted: '#94A3B8',
+        border: '#253147',
         radius: '12px',
-        btnRadius: '10px',
-        headingFont: "'Space Grotesk', system-ui, sans-serif",
-        bodyFont: "'Inter', system-ui, sans-serif",
+        btnRadius: '8px',
+        headingFont: customFont?.heading || "'Space Grotesk', system-ui, sans-serif",
+        bodyFont: customFont?.body || "'Manrope', system-ui, sans-serif",
         isDark: true,
       };
     case 'Warm Organic':
       return {
-        pageBg: '#F6F2EA',
-        surfaceBg: '#EFEAE0',
-        cardBg: '#FAF8F3',
-        textPrimary: '#26211D',
-        textMuted: '#6D6358',
-        border: 'rgba(120,104,88,0.22)',
+        pageBg: '#F7F3EA',
+        surfaceBg: '#ECE5D7',
+        cardBg: '#FDFBF7',
+        textPrimary: '#28231C',
+        textMuted: '#6E6659',
+        border: '#DDD5C4',
         radius: '18px',
         btnRadius: '14px',
-        headingFont: "'Instrument Serif', Georgia, serif",
-        bodyFont: "'Inter', system-ui, sans-serif",
+        headingFont: customFont?.heading || "'Fraunces', Georgia, serif",
+        bodyFont: customFont?.body || "'DM Sans', system-ui, sans-serif",
         isDark: false,
       };
     case 'Street Bold':
       return {
-        pageBg: '#F4F4F0',
-        surfaceBg: '#EAEAE4',
+        pageBg: '#F3F3F1',
+        surfaceBg: '#E5E5E0',
         cardBg: '#FFFFFF',
-        textPrimary: '#111111',
+        textPrimary: '#09090B',
         textMuted: '#52525B',
-        border: 'rgba(17,17,17,0.2)',
-        radius: '4px',
-        btnRadius: '4px',
-        headingFont: "'Space Grotesk', system-ui, sans-serif",
-        bodyFont: "'Inter', system-ui, sans-serif",
+        border: 'rgba(24,24,27,0.2)',
+        radius: '2px',
+        btnRadius: '2px',
+        headingFont: customFont?.heading || "'Bebas Neue', Impact, sans-serif",
+        bodyFont: customFont?.body || "'Manrope', system-ui, sans-serif",
         isDark: false,
       };
     case 'Pastel Boutique':
       return {
-        pageBg: '#FAF5F7',
-        surfaceBg: '#F3EAEF',
+        pageBg: '#FDF8F7',
+        surfaceBg: '#F7EAE8',
         cardBg: '#FFFFFF',
-        textPrimary: '#2E2228',
-        textMuted: '#78666F',
-        border: 'rgba(148,118,132,0.22)',
+        textPrimary: '#2D2124',
+        textMuted: '#7C676D',
+        border: '#EED9D8',
         radius: '20px',
         btnRadius: '999px',
-        headingFont: "'Instrument Serif', Georgia, serif",
-        bodyFont: "'Inter', system-ui, sans-serif",
+        headingFont: customFont?.heading || "'Playfair Display', Georgia, serif",
+        bodyFont: customFont?.body || "'Manrope', system-ui, sans-serif",
         isDark: false,
       };
     case 'Minimal Luxe':
     default:
       return {
-        pageBg: '#FAFAF8',
-        surfaceBg: '#F3F2EE',
+        pageBg: '#FAF8F4',
+        surfaceBg: '#F1EDE5',
         cardBg: '#FFFFFF',
-        textPrimary: '#121212',
-        textMuted: '#646460',
-        border: 'rgba(20,20,20,0.12)',
-        radius: '10px',
-        btnRadius: '8px',
-        headingFont: "'Instrument Serif', Georgia, serif",
-        bodyFont: "'Inter', system-ui, sans-serif",
+        textPrimary: '#161513',
+        textMuted: '#6A645B',
+        border: '#E5DFD3',
+        radius: '4px',
+        btnRadius: '2px',
+        headingFont: customFont?.heading || "'Cormorant Garamond', Georgia, serif",
+        bodyFont: customFont?.body || "'Manrope', system-ui, sans-serif",
         isDark: false,
       };
   }
@@ -187,7 +200,7 @@ export async function buildStandaloneStorefrontHtml(
     ),
   ]);
 
-  const palette = getStandalonePalette(store.stylePreset);
+  const palette = getStandalonePalette(store.stylePreset, store.fontPair);
   const accentText = getContrastTextColor(store.accentColor);
   const freeShippingThreshold =
     store.currency === 'JPY'
@@ -243,7 +256,7 @@ export async function buildStandaloneStorefrontHtml(
   <meta name="description" content="${taglineSafe}" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=DM+Sans:wght@400;500;700&family=Fraunces:opsz,wght@9..144,500..700&family=JetBrains+Mono:wght@400;500&family=Lora:wght@400;500;600&family=Manrope:wght@400;500;600;700&family=Playfair+Display:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&family=Syne:wght@600;700&display=swap" rel="stylesheet" />
   <style>
     :root {
       --bg: ${palette.pageBg};

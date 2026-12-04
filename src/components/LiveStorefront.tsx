@@ -50,7 +50,7 @@ import {
   ReviewData,
   StoreData,
 } from '../types/commerce';
-import { formatMoney, getContrastTextColor, STYLE_PRESETS } from '../lib/storePresets';
+import { formatMoney, getContrastTextColor, resolveStoreTheme, STYLE_PRESETS } from '../lib/storePresets';
 import { formatAppError } from '../lib/firebase';
 import {
   lookupCoupon,
@@ -160,8 +160,10 @@ export function LiveStorefront({
   const [searchPaletteQuery, setSearchPaletteQuery] = useState('');
   const [cardVariants, setCardVariants] = useState<Record<string, string>>({});
 
-  // Back-to-top visibility
+  // Back-to-top visibility + Flash drop countdown + Store share copied flag
   const [showBackToTop, setShowBackToTop] = useState(false);
+  const [copiedStorefrontLink, setCopiedStorefrontLink] = useState(false);
+  const [flashClock, setFlashClock] = useState('05:42:18');
 
   const [cart, setCart] = useState<CartEntry[]>([]);
   const [wishlistIds, setWishlistIds] = useState<string[]>([]);
@@ -224,6 +226,21 @@ export function LiveStorefront({
   });
   const heroImageScale = useTransform(scrollY, [0, 520], [1, 1.07]);
   const heroImageY = useTransform(scrollY, [0, 520], [0, 22]);
+
+  useEffect(() => {
+    const updateFlashClock = () => {
+      const cycleSeconds = 6 * 3600;
+      const nowSec = Math.floor(Date.now() / 1000);
+      const rem = cycleSeconds - (nowSec % cycleSeconds);
+      const hrs = String(Math.floor(rem / 3600)).padStart(2, '0');
+      const mins = String(Math.floor((rem % 3600) / 60)).padStart(2, '0');
+      const secs = String(rem % 60).padStart(2, '0');
+      setFlashClock(`${hrs}:${mins}:${secs}`);
+    };
+    updateFlashClock();
+    const timerId = window.setInterval(updateFlashClock, 1000);
+    return () => window.clearInterval(timerId);
+  }, []);
 
   useEffect(() => {
     const onScroll = () => {
@@ -916,7 +933,7 @@ export function LiveStorefront({
     );
   }
 
-  const theme = STYLE_PRESETS[store.stylePreset] || STYLE_PRESETS['Minimal Luxe'];
+  const theme = resolveStoreTheme(store.stylePreset, store.fontPair, store.heroLayout);
   const accentText = getContrastTextColor(store.accentColor);
   const isOwner = Boolean(currentUserId && currentUserId === store.ownerId);
   const showBanner =
@@ -977,7 +994,7 @@ export function LiveStorefront({
   ];
 
   return (
-    <div className={`min-h-screen ${theme.pageBg} ${theme.textPrimary} ${theme.bodyClass}`}>
+    <div className={`min-h-screen pb-16 md:pb-0 ${theme.pageBg} ${theme.textPrimary} ${theme.bodyClass}`}>
       {/* Owner Workspace Control Bar */}
       {isOwner && (
         <div className="bg-[#0D1016] text-white px-4 sm:px-6 py-2 text-xs flex flex-wrap items-center justify-between gap-3 border-b border-white/10">
@@ -1045,9 +1062,9 @@ export function LiveStorefront({
             className="px-4 flex items-center justify-center gap-3 relative text-xs font-medium overflow-hidden"
             style={{ backgroundColor: store.accentColor, color: accentText }}
           >
-            <span className="truncate max-w-[72vw] sm:max-w-[80vw]">
+            <span className="truncate max-w-[66vw] sm:max-w-[78vw]">
               {store.features.flashSaleBanner
-                ? store.announcementText || 'Limited Release · Code WELCOME10 for 10% off'
+                ? `${store.announcementText || 'Limited Release · Code WELCOME10 for 10% off'} · Ends in ${flashClock}`
                 : `Complimentary shipping over ${formatMoney(freeShippingThreshold, store.currency)} · Code WELCOME10`}
             </span>
             <button
@@ -1138,7 +1155,30 @@ export function LiveStorefront({
             </button>
           </nav>
 
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+            <button
+              type="button"
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(getStorePublicUrl(store.slug));
+                  setCopiedStorefrontLink(true);
+                  setTimeout(() => setCopiedStorefrontLink(false), 1800);
+                } catch {
+                  // ignore
+                }
+              }}
+              aria-label="Share storefront link"
+              title="Copy Store Link"
+              className={`min-h-[40px] min-w-[40px] px-2.5 flex items-center justify-center gap-1.5 border ${theme.border} ${theme.cardBg} text-xs font-medium hover:opacity-80 cursor-pointer ${theme.radiusButton}`}
+            >
+              {copiedStorefrontLink ? (
+                <Check className="w-3.5 h-3.5 text-emerald-600" />
+              ) : (
+                <Share2 className="w-3.5 h-3.5" />
+              )}
+              <span className="hidden sm:inline">{copiedStorefrontLink ? 'Copied' : 'Share'}</span>
+            </button>
+
             <motion.button
               key={`bag-btn-${bagPulseCount}`}
               type="button"
@@ -1161,7 +1201,7 @@ export function LiveStorefront({
         </div>
       </header>
 
-      {/* Editorial Hero Showcase with Ambient Glow, 3D Micro-Tilt, Cursor Sheen & Live Lookbook Spotlight */}
+      {/* Editorial Hero Showcase (Supports Split, Cinematic Full-Bleed, and Minimal Gallery Layouts) */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 pt-6 sm:pt-8 pb-6 relative">
         <div
           aria-hidden="true"
@@ -1170,96 +1210,22 @@ export function LiveStorefront({
             background: `radial-gradient(ellipse at center, ${store.accentColor}, transparent 70%)`,
           }}
         />
-        <div
-          className={`relative grid grid-cols-1 lg:grid-cols-12 overflow-hidden border ${theme.border} ${theme.cardBg} ${theme.radiusCard} items-stretch shadow-sm`}
-          style={{ perspective: '1200px' }}
-        >
-          <div className="lg:col-span-6 p-7 sm:p-12 lg:p-16 flex flex-col justify-center">
-            <motion.p
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.25, delay: 0.04, ease: [0.16, 1, 0.3, 1] }}
-              className={`text-xs uppercase tracking-widest mb-3 ${theme.textMuted}`}
-            >
-              {store.category} · {store.stylePreset}
-            </motion.p>
-            <motion.h1
-              initial={{ opacity: 0, y: 14 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.35, delay: 0.1, ease: [0.16, 1, 0.3, 1] }}
-              className={`text-3xl sm:text-4xl lg:text-5xl font-semibold leading-[1.06] mb-4 ${theme.headingClass}`}
-              style={{ textWrap: 'balance' }}
-            >
-              {store.heroTitle}
-            </motion.h1>
-            <motion.p
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.35, delay: 0.16, ease: [0.16, 1, 0.3, 1] }}
-              className={`text-sm sm:text-base leading-relaxed mb-8 max-w-lg ${theme.textMuted}`}
-            >
-              {store.heroSubtitle}
-            </motion.p>
-            <motion.div
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.3, delay: 0.22, ease: [0.16, 1, 0.3, 1] }}
-              className="flex flex-wrap items-center gap-3"
-            >
-              <motion.a
-                whileHover={{ y: -2 }}
-                whileTap={{ scale: 0.97 }}
-                transition={{ duration: 0.16 }}
-                href="#catalog"
-                className={`min-h-[46px] inline-flex items-center justify-center gap-2 px-6 py-3 text-sm font-semibold transition-opacity hover:opacity-90 whitespace-nowrap ${theme.radiusButton}`}
-                style={{ backgroundColor: store.accentColor, color: accentText }}
-              >
-                <span>{store.heroCta || 'Shop Collection'}</span>
-                <ArrowRight className="w-4 h-4" />
-              </motion.a>
-              <motion.button
-                whileHover={{ y: -2 }}
-                whileTap={{ scale: 0.97 }}
-                transition={{ duration: 0.16 }}
-                type="button"
-                onClick={() => {
-                  setTrackError('');
-                  setTrackOpen(true);
-                }}
-                className={`min-h-[46px] inline-flex items-center justify-center px-5 py-3 text-sm font-medium border ${theme.border} hover:opacity-75 transition-opacity whitespace-nowrap cursor-pointer ${theme.radiusButton}`}
-              >
-                Track Order
-              </motion.button>
-            </motion.div>
-          </div>
 
+        {theme.activeHeroLayout === 'Cinematic' ? (
           <div
             ref={heroMediaRef}
             onMouseMove={(e) => {
               const rect = e.currentTarget.getBoundingClientRect();
               const xPct = (e.clientX - rect.left) / rect.width;
               const yPct = (e.clientY - rect.top) / rect.height;
-              setHeroSpot({
-                x: xPct * 100,
-                y: yPct * 100,
-                active: true,
-              });
-              setHeroTilt({
-                rx: (0.5 - yPct) * 3.5,
-                ry: (xPct - 0.5) * 3.5,
-              });
+              setHeroSpot({ x: xPct * 100, y: yPct * 100, active: true });
             }}
-            onMouseLeave={() => {
-              setHeroSpot((prev) => ({ ...prev, active: false }));
-              setHeroTilt({ rx: 0, ry: 0 });
-            }}
-            className="lg:col-span-6 min-h-[300px] lg:min-h-[500px] relative overflow-hidden"
+            onMouseLeave={() => setHeroSpot((prev) => ({ ...prev, active: false }))}
+            className={`relative min-h-[440px] sm:min-h-[540px] overflow-hidden border ${theme.border} ${theme.radiusCard} ${theme.cardShadow} flex items-end`}
           >
             <motion.div
               style={{ y: heroImageY, scale: heroImageScale }}
-              animate={{ rotateX: heroTilt.rx, rotateY: heroTilt.ry }}
-              transition={{ type: 'spring', stiffness: 180, damping: 24 }}
-              className="w-full h-full will-change-transform"
+              className="absolute inset-0 w-full h-full will-change-transform"
             >
               <ProductVisual
                 src={store.heroImage}
@@ -1269,24 +1235,54 @@ export function LiveStorefront({
                 className="w-full h-full object-cover"
               />
             </motion.div>
+            <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/88 via-black/45 to-black/15" />
 
-            {/* Measured Bottom Scrim + Live Featured Product Spotlight Switcher */}
-            <div className="pointer-events-none absolute inset-x-0 bottom-0 h-44 bg-gradient-to-t from-black/85 via-black/40 to-transparent" />
-
-            {activeSpotlight && (
-              <div className="absolute bottom-4 left-4 right-4 flex items-end justify-between gap-3 z-10">
-                <AnimatePresence mode="wait">
-                  <motion.button
-                    key={activeSpotlight.id}
-                    type="button"
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -8 }}
-                    transition={{ duration: 0.22 }}
-                    onClick={() => openProductModal(activeSpotlight)}
-                    className="flex items-center gap-3 text-left bg-black/65 backdrop-blur-md border border-white/15 rounded-xl p-2.5 pr-4 text-white hover:bg-black/80 transition-colors cursor-pointer min-w-0 max-w-xs"
+            <div className="relative z-10 w-full p-7 sm:p-12 lg:p-16 flex flex-col lg:flex-row lg:items-end justify-between gap-8 text-white">
+              <div className="max-w-2xl">
+                <p className="text-xs uppercase tracking-[0.22em] text-white/75 mb-3">
+                  {store.category} · {store.stylePreset}
+                </p>
+                <h1
+                  className={`text-4xl sm:text-5xl lg:text-6xl font-semibold leading-[1.02] mb-4 ${theme.headingClass}`}
+                  style={{ textWrap: 'balance' }}
+                >
+                  {store.heroTitle}
+                </h1>
+                <p className="text-sm sm:text-base leading-relaxed text-white/85 mb-7 max-w-xl">
+                  {store.heroSubtitle}
+                </p>
+                <div className="flex flex-wrap items-center gap-3">
+                  <motion.a
+                    whileHover={{ y: -2 }}
+                    whileTap={{ scale: 0.97 }}
+                    href="#catalog"
+                    className={`min-h-[46px] inline-flex items-center justify-center gap-2 px-7 py-3 text-sm font-semibold hover:opacity-90 ${theme.radiusButton}`}
+                    style={{ backgroundColor: store.accentColor, color: accentText }}
                   >
-                    <div className="w-12 h-12 rounded-lg overflow-hidden shrink-0 bg-stone-800">
+                    <span>{store.heroCta || 'Shop Collection'}</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </motion.a>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTrackError('');
+                      setTrackOpen(true);
+                    }}
+                    className={`min-h-[46px] inline-flex items-center justify-center px-5 py-3 text-sm font-medium border border-white/25 bg-black/35 backdrop-blur-sm hover:bg-black/55 cursor-pointer ${theme.radiusButton}`}
+                  >
+                    Track Order
+                  </button>
+                </div>
+              </div>
+
+              {activeSpotlight && (
+                <div className="flex items-end gap-2.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => openProductModal(activeSpotlight)}
+                    className="flex items-center gap-3 text-left bg-black/65 backdrop-blur-md border border-white/20 rounded-xl p-2.5 pr-4 text-white hover:bg-black/80 transition-colors cursor-pointer max-w-xs"
+                  >
+                    <div className="w-14 h-14 rounded-lg overflow-hidden shrink-0 bg-stone-800">
                       <ProductVisual
                         src={activeSpotlight.imageUrl}
                         alt={activeSpotlight.name}
@@ -1300,53 +1296,276 @@ export function LiveStorefront({
                         Featured · {activeSpotlight.category}
                       </p>
                       <p className="text-xs font-semibold truncate">{activeSpotlight.name}</p>
-                      <p className="text-[11px] font-mono-tabular text-white/90">
+                      <p className="text-xs font-mono-tabular text-white/95 mt-0.5">
                         {formatMoney(activeSpotlight.price, store.currency)}
                       </p>
                     </div>
-                  </motion.button>
-                </AnimatePresence>
+                  </button>
+                </div>
+              )}
+            </div>
 
-                {featuredProducts.length > 1 && (
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setFeaturedIndex(
-                          (idx) => (idx - 1 + featuredProducts.length) % featuredProducts.length
-                        )
-                      }
-                      aria-label="Previous featured item"
-                      className="w-8 h-8 rounded-lg bg-black/65 backdrop-blur-md border border-white/15 text-white flex items-center justify-center hover:bg-black/85 cursor-pointer"
-                    >
-                      <ChevronLeft className="w-4 h-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setFeaturedIndex((idx) => (idx + 1) % featuredProducts.length)
-                      }
-                      aria-label="Next featured item"
-                      className="w-8 h-8 rounded-lg bg-black/65 backdrop-blur-md border border-white/15 text-white flex items-center justify-center hover:bg-black/85 cursor-pointer"
-                    >
-                      <ChevronRight className="w-4 h-4" />
-                    </button>
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* Interactive Cursor Light Sheen */}
             <div
               aria-hidden="true"
               className="pointer-events-none absolute inset-0 transition-opacity duration-300"
               style={{
                 opacity: heroSpot.active ? 1 : 0,
-                background: `radial-gradient(420px circle at ${heroSpot.x}% ${heroSpot.y}%, rgba(255,255,255,0.22), transparent 60%)`,
+                background: `radial-gradient(460px circle at ${heroSpot.x}% ${heroSpot.y}%, rgba(255,255,255,0.16), transparent 60%)`,
               }}
             />
           </div>
-        </div>
+        ) : theme.activeHeroLayout === 'Minimal' ? (
+          <div className={`border ${theme.border} ${theme.cardBg} ${theme.radiusCard} ${theme.cardShadow} overflow-hidden`}>
+            <div className="px-6 sm:px-12 pt-10 sm:pt-14 pb-8 text-center max-w-3xl mx-auto">
+              <p className={`text-xs uppercase tracking-[0.22em] mb-3 ${theme.textMuted}`}>
+                {store.category} · {store.stylePreset}
+              </p>
+              <h1
+                className={`text-4xl sm:text-5xl lg:text-6xl font-semibold leading-[1.04] mb-4 ${theme.headingClass}`}
+                style={{ textWrap: 'balance' }}
+              >
+                {store.heroTitle}
+              </h1>
+              <p className={`text-sm sm:text-base leading-relaxed mb-7 max-w-xl mx-auto ${theme.textMuted}`}>
+                {store.heroSubtitle}
+              </p>
+              <div className="flex flex-wrap items-center justify-center gap-3">
+                <a
+                  href="#catalog"
+                  className={`min-h-[46px] inline-flex items-center justify-center gap-2 px-7 py-3 text-sm font-semibold hover:opacity-90 ${theme.radiusButton}`}
+                  style={{ backgroundColor: store.accentColor, color: accentText }}
+                >
+                  <span>{store.heroCta || 'Shop Collection'}</span>
+                  <ArrowRight className="w-4 h-4" />
+                </a>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTrackError('');
+                    setTrackOpen(true);
+                  }}
+                  className={`min-h-[46px] inline-flex items-center justify-center px-5 py-3 text-sm font-medium border ${theme.border} hover:opacity-75 cursor-pointer ${theme.radiusButton}`}
+                >
+                  Track Order
+                </button>
+              </div>
+            </div>
+
+            <div className="relative h-72 sm:h-96 overflow-hidden border-t border-black/10">
+              <ProductVisual
+                src={store.heroImage}
+                alt={store.brandName}
+                title={store.brandName}
+                isDark={theme.isDark}
+                className="w-full h-full object-cover"
+              />
+              {activeSpotlight && (
+                <button
+                  type="button"
+                  onClick={() => openProductModal(activeSpotlight)}
+                  className="absolute bottom-4 right-4 flex items-center gap-3 text-left bg-black/70 backdrop-blur-md border border-white/15 rounded-xl p-2 pr-3.5 text-white hover:bg-black/85 transition-colors cursor-pointer max-w-xs"
+                >
+                  <div className="w-11 h-11 rounded-lg overflow-hidden shrink-0 bg-stone-800">
+                    <ProductVisual
+                      src={activeSpotlight.imageUrl}
+                      alt={activeSpotlight.name}
+                      title={activeSpotlight.name}
+                      isDark
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[10px] uppercase tracking-wider text-white/70 truncate">
+                      In Spotlight
+                    </p>
+                    <p className="text-xs font-semibold truncate">{activeSpotlight.name}</p>
+                    <p className="text-[11px] font-mono-tabular text-white/90">
+                      {formatMoney(activeSpotlight.price, store.currency)}
+                    </p>
+                  </div>
+                </button>
+              )}
+            </div>
+          </div>
+        ) : (
+          <div
+            className={`relative grid grid-cols-1 lg:grid-cols-12 overflow-hidden border ${theme.border} ${theme.cardBg} ${theme.radiusCard} ${theme.cardShadow} items-stretch`}
+            style={{ perspective: '1200px' }}
+          >
+            <div className="lg:col-span-6 p-7 sm:p-12 lg:p-16 flex flex-col justify-center">
+              <motion.p
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.25, delay: 0.04, ease: [0.16, 1, 0.3, 1] }}
+                className={`text-xs uppercase tracking-widest mb-3 ${theme.textMuted}`}
+              >
+                {store.category} · {store.stylePreset}
+              </motion.p>
+              <motion.h1
+                initial={{ opacity: 0, y: 14 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.35, delay: 0.1, ease: [0.16, 1, 0.3, 1] }}
+                className={`text-4xl sm:text-5xl lg:text-[3.4rem] font-semibold leading-[1.04] mb-4 ${theme.headingClass}`}
+                style={{ textWrap: 'balance' }}
+              >
+                {store.heroTitle}
+              </motion.h1>
+              <motion.p
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.35, delay: 0.16, ease: [0.16, 1, 0.3, 1] }}
+                className={`text-sm sm:text-base leading-relaxed mb-8 max-w-lg ${theme.textMuted}`}
+              >
+                {store.heroSubtitle}
+              </motion.p>
+              <motion.div
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.3, delay: 0.22, ease: [0.16, 1, 0.3, 1] }}
+                className="flex flex-wrap items-center gap-3"
+              >
+                <motion.a
+                  whileHover={{ y: -2 }}
+                  whileTap={{ scale: 0.97 }}
+                  transition={{ duration: 0.16 }}
+                  href="#catalog"
+                  className={`min-h-[46px] inline-flex items-center justify-center gap-2 px-6 py-3 text-sm font-semibold transition-opacity hover:opacity-90 whitespace-nowrap ${theme.radiusButton}`}
+                  style={{ backgroundColor: store.accentColor, color: accentText }}
+                >
+                  <span>{store.heroCta || 'Shop Collection'}</span>
+                  <ArrowRight className="w-4 h-4" />
+                </motion.a>
+                <motion.button
+                  whileHover={{ y: -2 }}
+                  whileTap={{ scale: 0.97 }}
+                  transition={{ duration: 0.16 }}
+                  type="button"
+                  onClick={() => {
+                    setTrackError('');
+                    setTrackOpen(true);
+                  }}
+                  className={`min-h-[46px] inline-flex items-center justify-center px-5 py-3 text-sm font-medium border ${theme.border} hover:opacity-75 transition-opacity whitespace-nowrap cursor-pointer ${theme.radiusButton}`}
+                >
+                  Track Order
+                </motion.button>
+              </motion.div>
+            </div>
+
+            <div
+              ref={heroMediaRef}
+              onMouseMove={(e) => {
+                const rect = e.currentTarget.getBoundingClientRect();
+                const xPct = (e.clientX - rect.left) / rect.width;
+                const yPct = (e.clientY - rect.top) / rect.height;
+                setHeroSpot({
+                  x: xPct * 100,
+                  y: yPct * 100,
+                  active: true,
+                });
+                setHeroTilt({
+                  rx: (0.5 - yPct) * 3.5,
+                  ry: (xPct - 0.5) * 3.5,
+                });
+              }}
+              onMouseLeave={() => {
+                setHeroSpot((prev) => ({ ...prev, active: false }));
+                setHeroTilt({ rx: 0, ry: 0 });
+              }}
+              className="lg:col-span-6 min-h-[300px] lg:min-h-[500px] relative overflow-hidden"
+            >
+              <motion.div
+                style={{ y: heroImageY, scale: heroImageScale }}
+                animate={{ rotateX: heroTilt.rx, rotateY: heroTilt.ry }}
+                transition={{ type: 'spring', stiffness: 180, damping: 24 }}
+                className="w-full h-full will-change-transform"
+              >
+                <ProductVisual
+                  src={store.heroImage}
+                  alt={store.brandName}
+                  title={store.brandName}
+                  isDark={theme.isDark}
+                  className="w-full h-full object-cover"
+                />
+              </motion.div>
+
+              {/* Measured Bottom Scrim + Live Featured Product Spotlight Switcher */}
+              <div className="pointer-events-none absolute inset-x-0 bottom-0 h-44 bg-gradient-to-t from-black/85 via-black/40 to-transparent" />
+
+              {activeSpotlight && (
+                <div className="absolute bottom-4 left-4 right-4 flex items-end justify-between gap-3 z-10">
+                  <AnimatePresence mode="wait">
+                    <motion.button
+                      key={activeSpotlight.id}
+                      type="button"
+                      initial={{ opacity: 0, y: 10 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -8 }}
+                      transition={{ duration: 0.22 }}
+                      onClick={() => openProductModal(activeSpotlight)}
+                      className="flex items-center gap-3 text-left bg-black/65 backdrop-blur-md border border-white/15 rounded-xl p-2.5 pr-4 text-white hover:bg-black/80 transition-colors cursor-pointer min-w-0 max-w-xs"
+                    >
+                      <div className="w-12 h-12 rounded-lg overflow-hidden shrink-0 bg-stone-800">
+                        <ProductVisual
+                          src={activeSpotlight.imageUrl}
+                          alt={activeSpotlight.name}
+                          title={activeSpotlight.name}
+                          isDark
+                          className="w-full h-full object-cover"
+                        />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-[10px] uppercase tracking-wider text-white/70 truncate">
+                          Featured · {activeSpotlight.category}
+                        </p>
+                        <p className="text-xs font-semibold truncate">{activeSpotlight.name}</p>
+                        <p className="text-[11px] font-mono-tabular text-white/90">
+                          {formatMoney(activeSpotlight.price, store.currency)}
+                        </p>
+                      </div>
+                    </motion.button>
+                  </AnimatePresence>
+
+                  {featuredProducts.length > 1 && (
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setFeaturedIndex(
+                            (idx) => (idx - 1 + featuredProducts.length) % featuredProducts.length
+                          )
+                        }
+                        aria-label="Previous featured item"
+                        className="w-8 h-8 rounded-lg bg-black/65 backdrop-blur-md border border-white/15 text-white flex items-center justify-center hover:bg-black/85 cursor-pointer"
+                      >
+                        <ChevronLeft className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setFeaturedIndex((idx) => (idx + 1) % featuredProducts.length)
+                        }
+                        aria-label="Next featured item"
+                        className="w-8 h-8 rounded-lg bg-black/65 backdrop-blur-md border border-white/15 text-white flex items-center justify-center hover:bg-black/85 cursor-pointer"
+                      >
+                        <ChevronRight className="w-4 h-4" />
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Interactive Cursor Light Sheen */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 transition-opacity duration-300"
+                style={{
+                  opacity: heroSpot.active ? 1 : 0,
+                  background: `radial-gradient(420px circle at ${heroSpot.x}% ${heroSpot.y}%, rgba(255,255,255,0.22), transparent 60%)`,
+                }}
+              />
+            </div>
+          </div>
+        )}
 
         {/* Continuous GPU Marquee Brand Strip */}
         <div className={`mt-6 border-y ${theme.border} overflow-hidden py-2.5 select-none`}>
@@ -1697,7 +1916,7 @@ export function LiveStorefront({
                       delay: Math.min(index * 0.03, 0.24),
                       ease: [0.16, 1, 0.3, 1],
                     }}
-                    className={`group border ${theme.border} ${theme.cardBg} ${theme.radiusCard} overflow-hidden flex flex-col transition-all duration-200 hover:-translate-y-1 hover:shadow-md`}
+                    className={`group border ${theme.border} ${theme.cardBg} ${theme.radiusCard} ${theme.cardShadow} overflow-hidden flex flex-col transition-all duration-200 hover:-translate-y-1`}
                   >
                     <div
                       className={`karto-shimmer-hover ${
@@ -3943,6 +4162,56 @@ export function LiveStorefront({
           </motion.div>
         )}
       </AnimatePresence>
+      {/* Mobile Bottom Quick-Action Dock */}
+      <nav
+        aria-label="Storefront Mobile Dock"
+        className={`md:hidden fixed bottom-0 left-0 right-0 z-30 h-14 border-t ${theme.border} ${theme.pageBg}/95 backdrop-blur-md grid grid-cols-4 items-center px-2`}
+      >
+        <button
+          type="button"
+          onClick={() => setSearchPaletteOpen(true)}
+          className={`flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium ${theme.textMuted} cursor-pointer`}
+        >
+          <Search className="w-4 h-4" />
+          <span>Search</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setDrawerTab('saved');
+            setCheckoutStep('bag');
+            setCartOpen(true);
+          }}
+          className={`flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium ${theme.textMuted} cursor-pointer`}
+        >
+          <Heart className="w-4 h-4" />
+          <span>Saved ({wishlistProducts.length})</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setTrackError('');
+            setTrackOpen(true);
+          }}
+          className={`flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium ${theme.textMuted} cursor-pointer`}
+        >
+          <Package className="w-4 h-4" />
+          <span>Track</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setDrawerTab('bag');
+            setCheckoutStep('bag');
+            setCartOpen(true);
+          }}
+          className="flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold cursor-pointer"
+          style={{ color: theme.isDark ? '#FFFFFF' : store.accentColor }}
+        >
+          <ShoppingBag className="w-4 h-4" />
+          <span>Bag ({cartCount})</span>
+        </button>
+      </nav>
     </div>
   );
 }

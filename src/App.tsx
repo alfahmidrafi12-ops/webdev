@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   createUserWithEmailAndPassword,
   onAuthStateChanged,
@@ -27,6 +27,8 @@ import { BuilderStudio } from './components/BuilderStudio';
 import { LiveStorefront } from './components/LiveStorefront';
 import { AdminDashboard } from './components/AdminDashboard';
 import { PlatformAdminView } from './components/PlatformAdminView';
+import { OwnerAccessModal } from './components/OwnerAccessModal';
+import { IntroSplash } from './components/IntroSplash';
 
 type AppRoute =
   | { type: 'studio' }
@@ -89,6 +91,9 @@ function AppContent() {
   const [stores, setStores] = useState<StoreData[]>([]);
   const [isPlatformAdmin, setIsPlatformAdmin] = useState(false);
   const [suspension, setSuspension] = useState<ActiveSuspension | null>(null);
+  const [ownerModalOpen, setOwnerModalOpen] = useState(false);
+  const [ownerSessionToken, setOwnerSessionToken] = useState<string | null>(null);
+  const [ownerSessionMode, setOwnerSessionMode] = useState<'env' | 'claimed'>('env');
 
   const navigate = (path: string) => {
     window.history.pushState({}, '', path);
@@ -115,6 +120,28 @@ function AppContent() {
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const isModifier = e.ctrlKey || e.metaKey;
+      const isKeyA = e.key.toLowerCase() === 'a' || e.code === 'KeyA';
+      if (isModifier && e.shiftKey && isKeyA) {
+        e.preventDefault();
+        if (ownerSessionToken && isPlatformAdmin) {
+          if (route.type !== 'studio') {
+            window.history.pushState({}, '', '/');
+            setRoute({ type: 'studio' });
+          }
+          setWorkspaceMode('platform');
+          setOwnerModalOpen(false);
+        } else {
+          setOwnerModalOpen(true);
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [ownerSessionToken, isPlatformAdmin, route.type]);
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (firebaseUser) => {
@@ -262,206 +289,277 @@ function AppContent() {
 
   const handleSignOut = async () => {
     await signOut(auth);
+    setOwnerSessionToken(null);
+    setOwnerModalOpen(false);
     setEditingProfile(false);
     navigate('/');
   };
 
-  // Public Storefront Route: accessible to anyone without signing in
-  if (route.type === 'store') {
-    return (
-      <LiveStorefront
-        slug={route.slug}
-        currentUserId={user?.uid}
-        onNavigateStudio={() => navigate('/')}
-        onNavigateAdmin={(storeId) => navigate(`/admin/${storeId}`)}
-      />
-    );
-  }
+  const handleOwnerUnlocked = useCallback(
+    (token: string, mode: 'env' | 'claimed') => {
+      setOwnerSessionToken(token);
+      setOwnerSessionMode(mode);
+      setOwnerModalOpen(false);
+      if (route.type !== 'studio') {
+        window.history.pushState({}, '', '/');
+        setRoute({ type: 'studio' });
+      }
+      setWorkspaceMode('platform');
+    },
+    [route.type]
+  );
 
-  if (!authReady || loadingProfile) {
-    return (
-      <div className="min-h-screen bg-[#F6F5F1] flex items-center justify-center">
-        <div className="w-8 h-8 border-2 border-[#0D1016] border-t-transparent rounded-full animate-spin" />
-      </div>
-    );
-  }
+  const renderMainView = () => {
+    // Public Storefront Route: accessible to anyone without signing in
+    if (route.type === 'store') {
+      return (
+        <LiveStorefront
+          slug={route.slug}
+          currentUserId={user?.uid}
+          onNavigateStudio={() => navigate('/')}
+          onNavigateAdmin={(storeId) => navigate(`/admin/${storeId}`)}
+        />
+      );
+    }
 
-  if (!user) {
-    return (
-      <LandingAuthView
-        onSignIn={handleSignIn}
-        onEmailSignIn={handleEmailSignIn}
-        onEmailSignUp={handleEmailSignUp}
-        onPasswordReset={handlePasswordReset}
-        signingIn={signingIn}
-        authError={authError}
-        onClearError={() => setAuthError('')}
-      />
-    );
-  }
-
-  if (suspension && !isPlatformAdmin) {
-    return (
-      <div className="min-h-screen bg-[#F6F5F1] text-[#121417] flex items-center justify-center p-4">
-        <div className="bg-white border border-[#E4E2DC] rounded-2xl max-w-md w-full p-8 shadow-sm text-center space-y-5">
-          <div className="flex items-center justify-center gap-2.5">
-            <img
-              src="/assets/aistudio/Metallic_C_and_S_Emblem_88927f2e.png"
-              alt="Crecker Studio logo"
-              className="w-9 h-9 rounded-xl object-cover bg-black border border-black/10"
-            />
-            <span className="text-base font-bold tracking-tight">Crecker Studio</span>
-          </div>
-
-          <div className="w-12 h-12 rounded-2xl bg-rose-50 border border-rose-200 text-rose-600 flex items-center justify-center mx-auto">
-            <Ban className="w-6 h-6" />
-          </div>
-
-          <div className="space-y-2">
-            <h1 className="text-xl font-semibold text-[#121417]">
-              Account Suspended
-            </h1>
-            <p className="text-sm text-[#52565C] leading-relaxed">
-              Your {suspension.source === 'google' ? 'Google account' : 'Crecker Studio account'}{' '}
-              (<span className="font-medium text-[#121417]">{suspension.email || user.email}</span>) has been suspended by the platform administrator.
-            </p>
-          </div>
-
-          <div className="bg-rose-50/70 border border-rose-200 rounded-xl p-3.5 text-left">
-            <p className="text-[11px] font-semibold uppercase tracking-wide text-rose-800">
-              Reason
-            </p>
-            <p className="text-xs text-rose-950 mt-1 leading-relaxed">
-              {suspension.reason}
-            </p>
-          </div>
-
-          <p className="text-xs text-[#64686E]">
-            Contact <span className="font-medium text-[#121417]">{suspension.suspendedByEmail}</span> to request reactivation.
-          </p>
-
-          <button
-            type="button"
-            onClick={handleSignOut}
-            className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-[#0D1016] rounded-xl hover:bg-[#1C222E] transition-colors cursor-pointer"
-          >
-            <LogOut className="w-4 h-4" />
-            <span>Sign Out</span>
-          </button>
+    if (!authReady || loadingProfile) {
+      return (
+        <div className="min-h-screen bg-[#F6F5F1] flex items-center justify-center">
+          <div className="w-8 h-8 border-2 border-[#0D1016] border-t-transparent rounded-full animate-spin" />
         </div>
-      </div>
-    );
-  }
+      );
+    }
 
-  if (!merchant || !merchant.onboardingCompleted || editingProfile) {
-    return (
-      <OnboardingView
-        uid={user.uid}
-        initialEmail={user.email || ''}
-        initialName={user.displayName || ''}
-        existingProfile={merchant}
-        onComplete={(saved) => {
-          setMerchant(saved);
-          setEditingProfile(false);
-        }}
-        onCancel={editingProfile ? () => setEditingProfile(false) : undefined}
-      />
-    );
-  }
+    if (!user) {
+      return (
+        <LandingAuthView
+          onSignIn={handleSignIn}
+          onEmailSignIn={handleEmailSignIn}
+          onEmailSignUp={handleEmailSignUp}
+          onPasswordReset={handlePasswordReset}
+          signingIn={signingIn}
+          authError={authError}
+          onClearError={() => setAuthError('')}
+        />
+      );
+    }
 
-  const effectiveMode: WorkspaceMode =
-    route.type === 'admin' ? 'admin' : workspaceMode;
+    if (suspension && !isPlatformAdmin) {
+      return (
+        <div className="min-h-screen bg-[#F6F5F1] text-[#121417] flex items-center justify-center p-4">
+          <div className="bg-white border border-[#E4E2DC] rounded-2xl max-w-md w-full p-8 shadow-sm text-center space-y-5">
+            <div className="flex items-center justify-center gap-2.5">
+              <img
+                src="/assets/aistudio/Metallic_C_and_S_Emblem_88927f2e.png"
+                alt="Crecker Studio logo"
+                className="w-9 h-9 rounded-xl object-cover bg-black border border-black/10"
+              />
+              <span className="text-base font-bold tracking-tight">Crecker Studio</span>
+            </div>
 
-  const effectiveStoreId =
-    route.type === 'admin' ? route.storeId : activeStoreId || stores[0]?.id || null;
+            <div className="w-12 h-12 rounded-2xl bg-rose-50 border border-rose-200 text-rose-600 flex items-center justify-center mx-auto">
+              <Ban className="w-6 h-6" />
+            </div>
 
-  const currentStore = stores.find((s) => s.id === effectiveStoreId) || null;
+            <div className="space-y-2">
+              <h1 className="text-xl font-semibold text-[#121417]">Account Suspended</h1>
+              <p className="text-sm text-[#52565C] leading-relaxed">
+                Your {suspension.source === 'google' ? 'Google account' : 'Crecker Studio account'}{' '}
+                (<span className="font-medium text-[#121417]">{suspension.email || user.email}</span>) has been suspended by the platform administrator.
+              </p>
+            </div>
 
-  const pageTitle =
-    effectiveMode === 'platform' && isPlatformAdmin
-      ? 'Platform Admin'
+            <div className="bg-rose-50/70 border border-rose-200 rounded-xl p-3.5 text-left">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-rose-800">
+                Reason
+              </p>
+              <p className="text-xs text-rose-950 mt-1 leading-relaxed">
+                {suspension.reason}
+              </p>
+            </div>
+
+            <p className="text-xs text-[#64686E]">
+              Contact <span className="font-medium text-[#121417]">{suspension.suspendedByEmail}</span> to request reactivation.
+            </p>
+
+            <button
+              type="button"
+              onClick={handleSignOut}
+              className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-[#0D1016] rounded-xl hover:bg-[#1C222E] transition-colors cursor-pointer"
+            >
+              <LogOut className="w-4 h-4" />
+              <span>Sign Out</span>
+            </button>
+          </div>
+        </div>
+      );
+    }
+
+    const ownerBypassOnboarding =
+      workspaceMode === 'platform' && isPlatformAdmin && Boolean(ownerSessionToken);
+
+    if ((!merchant || !merchant.onboardingCompleted || editingProfile) && !ownerBypassOnboarding) {
+      return (
+        <OnboardingView
+          uid={user.uid}
+          initialEmail={user.email || ''}
+          initialName={user.displayName || ''}
+          existingProfile={merchant}
+          onComplete={(saved) => {
+            setMerchant(saved);
+            setEditingProfile(false);
+          }}
+          onCancel={editingProfile ? () => setEditingProfile(false) : undefined}
+        />
+      );
+    }
+
+    const effectiveMerchant: MerchantProfile = merchant || {
+      uid: user.uid,
+      ownerName: user.displayName || 'Crecker Studio Owner',
+      businessEmail: user.email || '',
+      googleEmail: user.email?.toLowerCase() || '',
+      whatsappPhone: '',
+      country: 'Global',
+      defaultCurrency: 'USD',
+      primaryNiche: 'Platform Administration',
+      onboardingCompleted: true,
+    };
+
+    const effectiveMode: WorkspaceMode =
+      route.type === 'admin' ? 'admin' : workspaceMode;
+
+    const effectiveStoreId =
+      route.type === 'admin' ? route.storeId : activeStoreId || stores[0]?.id || null;
+
+    const currentStore = stores.find((s) => s.id === effectiveStoreId) || null;
+    const ownerConsoleActive =
+      effectiveMode === 'platform' && isPlatformAdmin && Boolean(ownerSessionToken);
+
+    const pageTitle = ownerConsoleActive
+      ? 'Owner Console'
       : effectiveMode === 'admin'
         ? `${currentStore?.brandName || 'Store'} · Admin`
         : effectiveMode === 'stores'
           ? 'Storefronts'
           : 'Builder Studio';
 
-  const headerAction =
-    effectiveMode !== 'studio' ? (
-      <button
-        type="button"
-        onClick={() => {
-          setWorkspaceMode('studio');
+    const headerAction =
+      effectiveMode !== 'studio' ? (
+        <button
+          type="button"
+          onClick={() => {
+            setWorkspaceMode('studio');
+            if (route.type === 'admin') {
+              window.history.pushState({}, '', '/');
+              setRoute({ type: 'studio' });
+            }
+          }}
+          className="min-h-[38px] inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-[#0D1016] rounded-xl hover:bg-[#1C222E] whitespace-nowrap cursor-pointer"
+        >
+          <Plus className="w-3.5 h-3.5" />
+          <span>New Store</span>
+        </button>
+      ) : null;
+
+    return (
+      <AppShell
+        merchant={effectiveMerchant}
+        stores={stores}
+        activeMode={ownerConsoleActive ? 'platform' : effectiveMode === 'platform' ? 'studio' : effectiveMode}
+        activeStoreId={effectiveStoreId}
+        pageTitle={pageTitle}
+        isPlatformAdmin={isPlatformAdmin}
+        headerAction={headerAction}
+        onSelectMode={(mode) => {
+          if (mode === 'platform' && !ownerSessionToken) {
+            setOwnerModalOpen(true);
+            return;
+          }
+          setWorkspaceMode(mode);
           if (route.type === 'admin') {
             window.history.pushState({}, '', '/');
             setRoute({ type: 'studio' });
           }
         }}
-        className="min-h-[38px] inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-[#0D1016] rounded-xl hover:bg-[#1C222E] whitespace-nowrap cursor-pointer"
+        onSelectStoreAdmin={(storeId) => {
+          setActiveStoreId(storeId);
+          navigate(`/admin/${storeId}`);
+        }}
+        onOpenLiveStore={(slug) => navigate(`/store/${slug}`)}
+        onEditProfile={() => setEditingProfile(true)}
+        onSignOut={handleSignOut}
       >
-        <Plus className="w-3.5 h-3.5" />
-        <span>New Store</span>
-      </button>
-    ) : null;
+        {ownerConsoleActive ? (
+          <PlatformAdminView
+            adminUid={user.uid}
+            adminEmail={user.email || ''}
+            ownerSessionMode={ownerSessionMode}
+            onLockOwnerSession={() => {
+              setOwnerSessionToken(null);
+              setWorkspaceMode('studio');
+            }}
+            onRefreshOwnerToken={(token, mode) => {
+              setOwnerSessionToken(token);
+              setOwnerSessionMode(mode);
+            }}
+            onOpenStorefront={(slug) => navigate(`/store/${slug}`)}
+          />
+        ) : effectiveMode === 'admin' && effectiveStoreId ? (
+          <AdminDashboard
+            storeId={effectiveStoreId}
+            ownerId={user.uid}
+            onBackToStudio={() => {
+              setWorkspaceMode('studio');
+              navigate('/');
+            }}
+            onOpenStorefront={(slug) => navigate(`/store/${slug}`)}
+          />
+        ) : (
+          <BuilderStudio
+            mode={effectiveMode === 'stores' ? 'stores' : 'studio'}
+            merchant={effectiveMerchant}
+            stores={stores}
+            onSwitchToStudio={() => setWorkspaceMode('studio')}
+            onOpenStorefront={(slug) => navigate(`/store/${slug}`)}
+            onOpenAdmin={(storeId) => navigate(`/admin/${storeId}`)}
+          />
+        )}
+      </AppShell>
+    );
+  };
 
   return (
-    <AppShell
-      merchant={merchant}
-      stores={stores}
-      activeMode={effectiveMode}
-      activeStoreId={effectiveStoreId}
-      pageTitle={pageTitle}
-      isPlatformAdmin={isPlatformAdmin}
-      headerAction={headerAction}
-      onSelectMode={(mode) => {
-        setWorkspaceMode(mode);
-        if (route.type === 'admin') {
-          window.history.pushState({}, '', '/');
-          setRoute({ type: 'studio' });
-        }
-      }}
-      onSelectStoreAdmin={(storeId) => {
-        setActiveStoreId(storeId);
-        navigate(`/admin/${storeId}`);
-      }}
-      onOpenLiveStore={(slug) => navigate(`/store/${slug}`)}
-      onEditProfile={() => setEditingProfile(true)}
-      onSignOut={handleSignOut}
-    >
-      {effectiveMode === 'platform' && isPlatformAdmin ? (
-        <PlatformAdminView
-          adminUid={user.uid}
-          adminEmail={user.email || ''}
-          onOpenStorefront={(slug) => navigate(`/store/${slug}`)}
-        />
-      ) : effectiveMode === 'admin' && effectiveStoreId ? (
-        <AdminDashboard
-          storeId={effectiveStoreId}
-          ownerId={user.uid}
-          onBackToStudio={() => {
-            setWorkspaceMode('studio');
-            navigate('/');
-          }}
-          onOpenStorefront={(slug) => navigate(`/store/${slug}`)}
-        />
-      ) : (
-        <BuilderStudio
-          mode={effectiveMode === 'stores' ? 'stores' : 'studio'}
-          merchant={merchant}
-          stores={stores}
-          onSwitchToStudio={() => setWorkspaceMode('studio')}
-          onOpenStorefront={(slug) => navigate(`/store/${slug}`)}
-          onOpenAdmin={(storeId) => navigate(`/admin/${storeId}`)}
-        />
-      )}
-    </AppShell>
+    <>
+      {renderMainView()}
+      <OwnerAccessModal
+        open={ownerModalOpen}
+        existingToken={ownerSessionToken}
+        currentUserEmail={user?.email || null}
+        isPlatformAdmin={isPlatformAdmin}
+        signingInGoogle={signingIn}
+        onClose={() => setOwnerModalOpen(false)}
+        onGoogleSignIn={handleSignIn}
+        onUnlocked={handleOwnerUnlocked}
+      />
+    </>
   );
 }
 
 export default function App() {
   return (
     <ErrorBoundary>
-      <AppContent />
+      <AppWithIntro />
     </ErrorBoundary>
+  );
+}
+
+function AppWithIntro() {
+  const [showIntro, setShowIntro] = useState<boolean>(() => parseLocationRoute().type !== 'store');
+  return (
+    <>
+      <IntroSplash visible={showIntro} onComplete={() => setShowIntro(false)} />
+      <AppContent />
+    </>
   );
 }

@@ -31,12 +31,46 @@
   font-family: 'Playfair Display', Georgia, serif;
 }
 
+.font-cormorant {
+  font-family: 'Cormorant Garamond', Georgia, serif;
+}
+
+.font-fraunces {
+  font-family: 'Fraunces', Georgia, serif;
+}
+
+.font-lora {
+  font-family: 'Lora', Georgia, serif;
+}
+
+.font-syne {
+  font-family: 'Syne', sans-serif;
+}
+
+.font-bebas {
+  font-family: 'Bebas Neue', Impact, sans-serif;
+  letter-spacing: 0.03em;
+}
+
+.font-space-grotesk {
+  font-family: 'Space Grotesk', sans-serif;
+}
+
+.font-manrope {
+  font-family: 'Manrope', -apple-system, sans-serif;
+}
+
 .font-outfit {
   font-family: 'Outfit', sans-serif;
 }
 
 .font-mono-tabular {
   font-family: 'JetBrains Mono', monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.font-space-mono {
+  font-family: 'Space Mono', monospace;
   font-variant-numeric: tabular-nums;
 }
 

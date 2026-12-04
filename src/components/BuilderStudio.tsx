@@ -21,19 +21,25 @@ import {
 import {
   CurrencyCode,
   GeneratedStorePayload,
+  HeroLayout,
   MerchantProfile,
   StoreData,
   StoreFeatures,
+  StoreFontPair,
   StylePreset,
 } from '../types/commerce';
 import {
   ACCENT_SWATCHES,
   BRAND_STARTER_TEMPLATES,
+  buildStarterStorePayload,
   compressImageFileToDataUrl,
   CURRENCY_OPTIONS,
+  FONT_PAIR_OPTIONS,
   formatMoney,
   getContrastTextColor,
+  HERO_LAYOUT_OPTIONS,
   LOGO_ICON_OPTIONS,
+  resolveStoreTheme,
   slugifyBrand,
   STYLE_PRESETS,
 } from '../lib/storePresets';
@@ -66,6 +72,8 @@ export function BuilderStudio({
   const [logoUrl, setLogoUrl] = useState<string>('');
   const [accentColor, setAccentColor] = useState<string>('#18181B');
   const [stylePreset, setStylePreset] = useState<StylePreset>('Minimal Luxe');
+  const [fontPair, setFontPair] = useState<StoreFontPair>('Couture');
+  const [heroLayout, setHeroLayout] = useState<HeroLayout>('Split');
   const [category, setCategory] = useState(merchant.primaryNiche || 'Home Goods & Ceramics');
   const [currency, setCurrency] = useState<CurrencyCode>(merchant.defaultCurrency || 'USD');
   const [features, setFeatures] = useState<StoreFeatures>({
@@ -83,6 +91,7 @@ export function BuilderStudio({
   const [generating, setGenerating] = useState(false);
   const [generationStep, setGenerationStep] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
+  const [missingApiKey, setMissingApiKey] = useState(false);
   const [newlyCreatedStore, setNewlyCreatedStore] = useState<StoreData | null>(null);
   const [domainModalStore, setDomainModalStore] = useState<StoreData | null>(null);
   const [domainModalPublished, setDomainModalPublished] = useState(false);
@@ -90,16 +99,22 @@ export function BuilderStudio({
   const [copiedSlug, setCopiedSlug] = useState<string | null>(null);
 
   const handleStyleChange = (preset: StylePreset) => {
+    const cfg = STYLE_PRESETS[preset];
     setStylePreset(preset);
-    setAccentColor(STYLE_PRESETS[preset].defaultAccent);
+    setAccentColor(cfg.defaultAccent);
+    setFontPair(cfg.defaultFontPair);
+    setHeroLayout(cfg.defaultHeroLayout);
   };
 
   const applyStarterTemplate = (tpl: (typeof BRAND_STARTER_TEMPLATES)[number]) => {
+    const cfg = STYLE_PRESETS[tpl.stylePreset];
     setBrandName(tpl.brandName);
     setTagline(tpl.tagline);
     setCategory(tpl.category);
     setStylePreset(tpl.stylePreset);
-    setAccentColor(STYLE_PRESETS[tpl.stylePreset].defaultAccent);
+    setAccentColor(cfg.defaultAccent);
+    setFontPair(cfg.defaultFontPair);
+    setHeroLayout(cfg.defaultHeroLayout);
     setLogoType('icon');
     setLogoIcon(tpl.logoIcon);
   };
@@ -117,9 +132,70 @@ export function BuilderStudio({
     }
   };
 
+  const publishStoreFromPayload = async (generated: GeneratedStorePayload) => {
+    setGenerationStep('Publishing live storefront & starter promo code...');
+    const created = await createStoreWithProducts({
+      ownerId: merchant.uid,
+      brandName: brandName.trim(),
+      tagline: tagline.trim(),
+      logoType,
+      logoIcon,
+      logoUrl,
+      accentColor,
+      stylePreset,
+      fontPair,
+      heroLayout,
+      category: category.trim(),
+      currency,
+      features,
+      whatsappNumber: merchant.whatsappPhone,
+      heroTitle: generated.heroTitle,
+      heroSubtitle: generated.heroSubtitle,
+      heroCta: generated.heroCta,
+      heroImage: generated.heroImage,
+      brandStoryHeadline: generated.brandStoryHeadline,
+      brandStoryBody: generated.brandStoryBody,
+      announcementText: generated.announcementText,
+      categories: generated.categories,
+      products: generated.products,
+    });
+
+    setNewlyCreatedStore(created);
+    setDomainModalStore(created);
+    setDomainModalPublished(true);
+  };
+
+  const handlePublishStarterTemplate = async () => {
+    setErrorMsg('');
+    setMissingApiKey(false);
+
+    if (!brandName.trim() || !tagline.trim() || category.trim().length < 2) {
+      setErrorMsg('Please provide a Brand Name, Tagline, and Store Category (at least 2 characters).');
+      return;
+    }
+
+    setGenerating(true);
+    try {
+      const starterPayload = buildStarterStorePayload({
+        brandName,
+        tagline,
+        stylePreset,
+        category,
+        currency,
+      });
+      await publishStoreFromPayload(starterPayload);
+    } catch (err) {
+      setErrorMsg(formatAppError(err, 'Could not publish starter storefront.'));
+    } finally {
+      setGenerating(false);
+      setGenerationStep('');
+    }
+  };
+
   const handleGenerateSite = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg('');
+    setMissingApiKey(false);
 
     if (!brandName.trim() || !tagline.trim() || category.trim().length < 2) {
       setErrorMsg('Please provide a Brand Name, Tagline, and Store Category (at least 2 characters).');
@@ -144,12 +220,16 @@ export function BuilderStudio({
       });
 
       const rawBody = await response.text();
-      let data: Partial<GeneratedStorePayload> & { error?: string } = {};
+      let data: Partial<GeneratedStorePayload> & { error?: string; code?: string } = {};
       if (rawBody) {
         try {
-          data = JSON.parse(rawBody) as Partial<GeneratedStorePayload> & { error?: string };
+          data = JSON.parse(rawBody) as Partial<GeneratedStorePayload> & {
+            error?: string;
+            code?: string;
+          };
         } catch {
           if (response.status === 404) {
+            setMissingApiKey(true);
             throw new Error(
               'Store generator API route (/api/generate-store) was not found. Redeploy with the /api folder and GEMINI_API_KEY configured.'
             );
@@ -161,41 +241,19 @@ export function BuilderStudio({
       }
 
       if (!response.ok) {
+        if (
+          data.code === 'MISSING_API_KEY' ||
+          (data.error && data.error.includes('GEMINI_API_KEY'))
+        ) {
+          setMissingApiKey(true);
+        }
         throw new Error(
           data.error || `Storefront generation failed (HTTP ${response.status}).`
         );
       }
 
       const generated = data as GeneratedStorePayload;
-      setGenerationStep('Publishing live storefront & starter promo code...');
-
-      const created = await createStoreWithProducts({
-        ownerId: merchant.uid,
-        brandName: brandName.trim(),
-        tagline: tagline.trim(),
-        logoType,
-        logoIcon,
-        logoUrl,
-        accentColor,
-        stylePreset,
-        category: category.trim(),
-        currency,
-        features,
-        whatsappNumber: merchant.whatsappPhone,
-        heroTitle: generated.heroTitle,
-        heroSubtitle: generated.heroSubtitle,
-        heroCta: generated.heroCta,
-        heroImage: generated.heroImage,
-        brandStoryHeadline: generated.brandStoryHeadline,
-        brandStoryBody: generated.brandStoryBody,
-        announcementText: generated.announcementText,
-        categories: generated.categories,
-        products: generated.products,
-      });
-
-      setNewlyCreatedStore(created);
-      setDomainModalStore(created);
-      setDomainModalPublished(true);
+      await publishStoreFromPayload(generated);
     } catch (err) {
       setErrorMsg(formatAppError(err, 'Something went wrong while generating your store.'));
     } finally {
@@ -242,7 +300,7 @@ export function BuilderStudio({
   }, [stores, storeSearch]);
 
   const liveCount = stores.filter((s) => s.published).length;
-  const previewTheme = STYLE_PRESETS[stylePreset];
+  const previewTheme = resolveStoreTheme(stylePreset, fontPair, heroLayout);
   const previewBrand = brandName.trim() || 'Atelier Noor';
   const previewTagline = tagline.trim() || 'Architectural objects for calm living';
   const previewSlug = slugifyBrand(previewBrand);
@@ -704,47 +762,119 @@ export function BuilderStudio({
             </div>
 
             {/* Tactile Design Style Specimen Cards */}
-            <div className="border-t border-[#F0EEE9] pt-5">
-              <label className="block text-xs font-medium text-slate-700 mb-3">
-                Design Style System
-              </label>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {(Object.keys(STYLE_PRESETS) as StylePreset[]).map((presetKey) => {
-                  const cfg = STYLE_PRESETS[presetKey];
-                  const selected = stylePreset === presetKey;
-                  return (
-                    <button
-                      key={presetKey}
-                      type="button"
-                      onClick={() => handleStyleChange(presetKey)}
-                      className={`text-left p-3 rounded-xl border transition-all cursor-pointer flex items-center gap-3.5 ${
-                        selected
-                          ? 'border-[#0D1016] ring-2 ring-[#0D1016]/12 bg-[#FAF9F6]'
-                          : 'border-[#E4E2DC] hover:border-slate-300 bg-white'
-                      }`}
-                    >
-                      <div
-                        className={`w-14 h-12 shrink-0 border ${cfg.border} ${cfg.pageBg} ${cfg.textPrimary} ${cfg.radiusCard} flex flex-col items-center justify-between p-1.5 overflow-hidden`}
+            <div className="border-t border-[#F0EEE9] pt-5 space-y-5">
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-3">
+                  Design Style System
+                </label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {(Object.keys(STYLE_PRESETS) as StylePreset[]).map((presetKey) => {
+                    const cfg = STYLE_PRESETS[presetKey];
+                    const selected = stylePreset === presetKey;
+                    return (
+                      <button
+                        key={presetKey}
+                        type="button"
+                        onClick={() => handleStyleChange(presetKey)}
+                        className={`text-left p-3 rounded-xl border transition-all cursor-pointer flex items-center gap-3.5 ${
+                          selected
+                            ? 'border-[#0D1016] ring-2 ring-[#0D1016]/12 bg-[#FAF9F6]'
+                            : 'border-[#E4E2DC] hover:border-slate-300 bg-white'
+                        }`}
                       >
-                        <span className={`text-sm font-semibold leading-none mt-0.5 ${cfg.headingClass}`}>
-                          Aa
+                        <div
+                          className={`w-14 h-12 shrink-0 border ${cfg.border} ${cfg.pageBg} ${cfg.textPrimary} ${cfg.radiusCard} flex flex-col items-center justify-between p-1.5 overflow-hidden`}
+                        >
+                          <span className={`text-sm font-semibold leading-none mt-0.5 ${cfg.headingClass}`}>
+                            Aa
+                          </span>
+                          <span
+                            className="w-full h-1.5 rounded-full"
+                            style={{ backgroundColor: cfg.defaultAccent }}
+                          />
+                        </div>
+                        <div className="min-w-0">
+                          <span className={`text-sm font-semibold text-[#121417] block ${cfg.headingClass}`}>
+                            {cfg.label}
+                          </span>
+                          <p className="text-[11px] text-[#64686E] leading-snug mt-0.5 line-clamp-2">
+                            {cfg.subtitle}
+                          </p>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Typography Pairing Picker */}
+              <div>
+                <div className="flex items-center justify-between mb-2.5">
+                  <label className="text-xs font-medium text-slate-700">
+                    Typography Font Pairing
+                  </label>
+                  <span className="text-[11px] text-[#64686E]">
+                    {FONT_PAIR_OPTIONS[fontPair].fontNames}
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                  {(Object.keys(FONT_PAIR_OPTIONS) as StoreFontPair[]).map((fpKey) => {
+                    const fp = FONT_PAIR_OPTIONS[fpKey];
+                    const active = fontPair === fpKey;
+                    return (
+                      <button
+                        key={fpKey}
+                        type="button"
+                        onClick={() => setFontPair(fpKey)}
+                        className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                          active
+                            ? 'border-[#0D1016] ring-2 ring-[#0D1016]/12 bg-[#FAF9F6]'
+                            : 'border-[#E4E2DC] hover:border-slate-300 bg-white'
+                        }`}
+                      >
+                        <span className={`block text-lg leading-tight text-[#121417] ${fp.headingClass}`}>
+                          {fp.specimen}
                         </span>
-                        <span
-                          className="w-full h-1.5 rounded-full"
-                          style={{ backgroundColor: cfg.defaultAccent }}
-                        />
-                      </div>
-                      <div className="min-w-0">
-                        <span className={`text-sm font-semibold text-[#121417] block ${cfg.headingClass}`}>
-                          {cfg.label}
+                        <span className="block text-[11px] font-semibold text-[#121417] mt-1">
+                          {fp.label}
                         </span>
-                        <p className="text-[11px] text-[#64686E] leading-snug mt-0.5 line-clamp-2">
-                          {cfg.subtitle}
-                        </p>
-                      </div>
-                    </button>
-                  );
-                })}
+                        <span className="block text-[10px] text-[#64686E] truncate">
+                          {fp.fontNames}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Hero Composition Layout */}
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-2.5">
+                  Hero Composition Layout
+                </label>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  {HERO_LAYOUT_OPTIONS.map((opt) => {
+                    const active = heroLayout === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setHeroLayout(opt.id)}
+                        className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                          active
+                            ? 'border-[#0D1016] ring-2 ring-[#0D1016]/12 bg-[#FAF9F6]'
+                            : 'border-[#E4E2DC] hover:border-slate-300 bg-white'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2 mb-1">
+                          <span className="text-xs font-semibold text-[#121417]">{opt.label}</span>
+                          {active && <Check className="w-3.5 h-3.5 text-[#0D1016] shrink-0" />}
+                        </div>
+                        <p className="text-[11px] text-[#64686E] leading-snug">{opt.desc}</p>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             </div>
 
@@ -808,28 +938,55 @@ export function BuilderStudio({
             </div>
 
             {errorMsg && (
-              <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700">
-                {errorMsg}
+              <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 space-y-2.5">
+                <p className="leading-relaxed">{errorMsg}</p>
+                {missingApiKey && (
+                  <div className="pt-2 border-t border-red-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <span className="text-[11px] text-red-800">
+                      Want to publish right now without AI?
+                    </span>
+                    <button
+                      type="button"
+                      disabled={generating}
+                      onClick={handlePublishStarterTemplate}
+                      className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-[#0D1016] text-white text-xs font-semibold hover:bg-[#1C222E] cursor-pointer whitespace-nowrap"
+                    >
+                      Publish with Starter Catalog (No AI)
+                    </button>
+                  </div>
+                )}
               </div>
             )}
 
-            <button
-              type="submit"
-              disabled={generating}
-              className="w-full min-h-[50px] inline-flex items-center justify-center gap-2.5 px-6 py-3.5 text-sm font-semibold text-white bg-[#0D1016] rounded-xl hover:bg-[#1C222E] active:scale-[0.99] disabled:opacity-70 transition-all cursor-pointer shadow-sm"
-            >
-              {generating ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>{generationStep || 'Generating storefront...'}</span>
-                </>
-              ) : (
-                <>
-                  <Sparkles className="w-4 h-4" />
-                  <span>Generate & Publish E-Commerce Site</span>
-                </>
-              )}
-            </button>
+            <div className="space-y-2.5">
+              <button
+                type="submit"
+                disabled={generating}
+                className="w-full min-h-[50px] inline-flex items-center justify-center gap-2.5 px-6 py-3.5 text-sm font-semibold text-white bg-[#0D1016] rounded-xl hover:bg-[#1C222E] active:scale-[0.99] disabled:opacity-70 transition-all cursor-pointer shadow-sm"
+              >
+                {generating ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>{generationStep || 'Generating storefront...'}</span>
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="w-4 h-4" />
+                    <span>Generate & Publish E-Commerce Site</span>
+                  </>
+                )}
+              </button>
+
+              <button
+                type="button"
+                disabled={generating}
+                onClick={handlePublishStarterTemplate}
+                className="w-full min-h-[42px] inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-medium text-[#52565C] bg-[#FAF9F6] border border-[#E4E2DC] rounded-xl hover:bg-[#F2F0EA] hover:text-[#121417] disabled:opacity-60 transition-colors cursor-pointer"
+              >
+                <Rocket className="w-3.5 h-3.5" />
+                <span>Quick Publish with Starter Catalog (Without AI)</span>
+              </button>
+            </div>
           </form>
 
           {/* Right: Obsidian Hardware & Browser Simulator */}
@@ -877,84 +1034,116 @@ export function BuilderStudio({
               </div>
 
               <div className="p-4 studio-grid-dark flex justify-center">
-                <div
-                  className={`${
-                    previewDevice === 'mobile'
-                      ? 'w-[292px] rounded-[28px] border-[6px] border-[#262C38] shadow-2xl'
-                      : 'w-full rounded-xl border border-white/15 shadow-2xl'
-                  } overflow-hidden transition-all duration-200 ${previewTheme.pageBg} ${previewTheme.textPrimary}`}
-                >
-                  {previewDevice === 'mobile' && (
-                    <div className="bg-[#1B202B] py-1.5 flex justify-center">
-                      <span className="w-16 h-1.5 rounded-full bg-white/20" />
-                    </div>
-                  )}
+                  <div
+                    className={`${
+                      previewDevice === 'mobile'
+                        ? 'w-[292px] rounded-[28px] border-[6px] border-[#262C38] shadow-2xl'
+                        : 'w-full rounded-xl border border-white/15 shadow-2xl'
+                    } overflow-hidden transition-all duration-200 ${previewTheme.pageBg} ${previewTheme.textPrimary} ${previewTheme.bodyClass}`}
+                  >
+                    {previewDevice === 'mobile' && (
+                      <div className="bg-[#1B202B] py-1.5 flex justify-center">
+                        <span className="w-16 h-1.5 rounded-full bg-white/20" />
+                      </div>
+                    )}
 
-                  {(features.freeShippingBar || features.flashSaleBanner) && (
-                    <div
-                      className="px-3 py-1 text-[10px] text-center font-medium truncate"
-                      style={{ backgroundColor: accentColor, color: previewBtnText }}
-                    >
-                      {features.flashSaleBanner
-                        ? 'Code WELCOME10 for 10% Off · Limited Release'
-                        : `Complimentary shipping over ${formatMoney(75, currency)} · Code WELCOME10`}
-                    </div>
-                  )}
-
-                  <div className={`px-4 py-3 border-b ${previewTheme.border} flex items-center justify-between`}>
-                    <div className="flex items-center gap-2 min-w-0">
-                      <BrandMark
-                        logoType={logoType}
-                        logoIcon={logoIcon}
-                        logoUrl={logoUrl}
-                        accentColor={accentColor}
-                        brandName={previewBrand}
-                        size="sm"
-                      />
-                      <span className={`text-xs font-semibold truncate ${previewTheme.headingClass}`}>
-                        {previewBrand}
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setSimBagCount(0)}
-                      title="Click to reset simulated bag"
-                      className={`text-[11px] font-mono-tabular ${previewTheme.textMuted} shrink-0 cursor-pointer`}
-                    >
-                      Bag ({simBagCount})
-                    </button>
-                  </div>
-
-                  <div className="relative h-44 overflow-hidden">
-                    <AnimatePresence mode="wait">
-                      <motion.img
-                        key={previewTheme.defaultHeroImage}
-                        src={previewTheme.defaultHeroImage}
-                        alt="Storefront preview"
-                        referrerPolicy="no-referrer"
-                        initial={{ opacity: 0.4, scale: 1.04 }}
-                        animate={{ opacity: 1, scale: 1 }}
-                        exit={{ opacity: 0.4 }}
-                        transition={{ duration: 0.3 }}
-                        className="w-full h-full object-cover"
-                      />
-                    </AnimatePresence>
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/35 to-transparent" />
-                    <div className="absolute bottom-3.5 left-4 right-4 text-white">
-                      <h3 className={`text-lg font-semibold leading-tight mb-1 ${previewTheme.headingClass}`}>
-                        {previewBrand}
-                      </h3>
-                      <p className="text-[11px] text-white/85 line-clamp-2 mb-2.5">
-                        {previewTagline}
-                      </p>
-                      <span
-                        className={`inline-block px-3 py-1 text-[10px] font-semibold ${previewTheme.radiusButton}`}
+                    {(features.freeShippingBar || features.flashSaleBanner) && (
+                      <div
+                        className="px-3 py-1 text-[10px] text-center font-medium truncate"
                         style={{ backgroundColor: accentColor, color: previewBtnText }}
                       >
-                        Shop Collection
-                      </span>
+                        {features.flashSaleBanner
+                          ? 'Flash Drop Active · Code WELCOME10 for 10% Off'
+                          : `Complimentary shipping over ${formatMoney(75, currency)} · Code WELCOME10`}
+                      </div>
+                    )}
+
+                    <div className={`px-4 py-3 border-b ${previewTheme.border} flex items-center justify-between`}>
+                      <div className="flex items-center gap-2 min-w-0">
+                        <BrandMark
+                          logoType={logoType}
+                          logoIcon={logoIcon}
+                          logoUrl={logoUrl}
+                          accentColor={accentColor}
+                          brandName={previewBrand}
+                          size="sm"
+                        />
+                        <span className={`text-xs font-semibold truncate ${previewTheme.headingClass}`}>
+                          {previewBrand}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setSimBagCount(0)}
+                        title="Click to reset simulated bag"
+                        className={`text-[11px] font-mono-tabular ${previewTheme.textMuted} shrink-0 cursor-pointer`}
+                      >
+                        Bag ({simBagCount})
+                      </button>
                     </div>
-                  </div>
+
+                    {heroLayout === 'Minimal' ? (
+                      <div className="p-4 text-center space-y-2.5">
+                        <p className={`text-[9px] uppercase tracking-[0.2em] ${previewTheme.textMuted}`}>
+                          {category} · {fontPair}
+                        </p>
+                        <h3 className={`text-xl font-semibold leading-tight ${previewTheme.headingClass}`}>
+                          {previewBrand}
+                        </h3>
+                        <p className={`text-[11px] line-clamp-2 max-w-[240px] mx-auto ${previewTheme.textMuted}`}>
+                          {previewTagline}
+                        </p>
+                        <span
+                          className={`inline-block px-3.5 py-1 text-[10px] font-semibold ${previewTheme.radiusButton}`}
+                          style={{ backgroundColor: accentColor, color: previewBtnText }}
+                        >
+                          Shop Collection
+                        </span>
+                        <div className={`h-28 overflow-hidden border ${previewTheme.border} ${previewTheme.radiusCard} mt-2`}>
+                          <img
+                            src={previewTheme.defaultHeroImage}
+                            alt="Storefront preview"
+                            referrerPolicy="no-referrer"
+                            className="w-full h-full object-cover"
+                          />
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="relative h-44 overflow-hidden">
+                        <AnimatePresence mode="wait">
+                          <motion.img
+                            key={previewTheme.defaultHeroImage}
+                            src={previewTheme.defaultHeroImage}
+                            alt="Storefront preview"
+                            referrerPolicy="no-referrer"
+                            initial={{ opacity: 0.4, scale: 1.04 }}
+                            animate={{ opacity: 1, scale: 1 }}
+                            exit={{ opacity: 0.4 }}
+                            transition={{ duration: 0.3 }}
+                            className="w-full h-full object-cover"
+                          />
+                        </AnimatePresence>
+                        <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/35 to-transparent" />
+                        <div
+                          className={`absolute bottom-3.5 left-4 right-4 text-white ${
+                            heroLayout === 'Cinematic' ? 'text-center flex flex-col items-center' : ''
+                          }`}
+                        >
+                          <h3 className={`text-lg font-semibold leading-tight mb-1 ${previewTheme.headingClass}`}>
+                            {previewBrand}
+                          </h3>
+                          <p className="text-[11px] text-white/85 line-clamp-2 mb-2.5 max-w-[260px]">
+                            {previewTagline}
+                          </p>
+                          <span
+                            className={`inline-block px-3 py-1 text-[10px] font-semibold ${previewTheme.radiusButton}`}
+                            style={{ backgroundColor: accentColor, color: previewBtnText }}
+                          >
+                            Shop Collection
+                          </span>
+                        </div>
+                      </div>
+                    )}
 
                   <div className={`border-y ${previewTheme.border} overflow-hidden py-1.5 select-none`}>
                     <div className="animate-karto-marquee items-center">
