@@ -29,6 +29,13 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    function isAuthenticatedAccount() {
+      return isSignedIn() &&
+        (!('firebase' in request.auth.token) ||
+         !('sign_in_provider' in request.auth.token.firebase) ||
+         request.auth.token.firebase.sign_in_provider != 'anonymous');
+    }
+
     function isVerified() {
       return isSignedIn() && request.auth.token.email_verified == true;
     }
@@ -46,12 +53,17 @@ service cloud.firestore {
         (
           !('email' in request.auth.token) ||
           !(request.auth.token.email is string) ||
+          request.auth.token.email.size() < 3 ||
           !exists(/databases/$(database)/documents/suspendedEmails/$(emailToKey(request.auth.token.email)))
         );
     }
 
     function isActiveVerified() {
       return isVerified() && (isAdmin() || isNotSuspended());
+    }
+
+    function isActiveAccount() {
+      return isAuthenticatedAccount() && (isAdmin() || isNotSuspended());
     }
 
     function isValidCurrency(c) {
@@ -147,9 +159,9 @@ service cloud.firestore {
       data.logoIcon is string && data.logoIcon.size() <= 40 &&
       data.logoUrl is string && data.logoUrl.size() <= 300000 &&
       data.accentColor is string && data.accentColor.size() <= 20 && data.accentColor.matches('^#[0-9a-fA-F]{6}$') &&
-      data.stylePreset in ['Minimal Luxe', 'Cyber Tech', 'Warm Organic', 'Street Bold', 'Pastel Boutique'] &&
-      (!('fontPair' in data) || data.fontPair in ['Couture', 'Editorial', 'Organic', 'Tech', 'Brutalist', 'Modern']) &&
-      (!('heroLayout' in data) || data.heroLayout in ['Split', 'Cinematic', 'Minimal']) &&
+      data.stylePreset in ['Minimal Luxe', 'Obsidian Noir', 'Nordic Studio', 'Cyber Tech', 'Warm Organic', 'Matcha Kyoto', 'Street Bold', 'Velvet Crimson', 'Cobalt Bauhaus', 'Desert Terracotta', 'Aurora Glass', 'Pastel Boutique'] &&
+      (!('fontPair' in data) || data.fontPair in ['Couture', 'Editorial', 'Organic', 'Tech', 'Brutalist', 'Modern', 'Geometric', 'Monograph']) &&
+      (!('heroLayout' in data) || data.heroLayout in ['Split', 'Cinematic', 'Minimal', 'Lookbook', 'Showcase']) &&
       data.category is string && data.category.size() >= 2 && data.category.size() <= 80 &&
       data.currency is string && isValidCurrency(data.currency) &&
       isValidStoreFeatures(data.features) &&
@@ -379,7 +391,7 @@ service cloud.firestore {
         isValidMerchant(incoming()) &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time &&
-        isActiveVerified();
+        isActiveAccount();
       allow update: if isValidId(userId) &&
         isValidMerchant(incoming()) &&
         (request.auth.uid == userId || isAdmin()) &&
@@ -390,7 +402,7 @@ service cloud.firestore {
           'ownerName', 'businessEmail', 'googleEmail', 'whatsappPhone', 'country',
           'defaultCurrency', 'primaryNiche', 'onboardingCompleted', 'updatedAt'
         ]) &&
-        isActiveVerified();
+        isActiveAccount();
       allow delete: if isAdmin();
     }
 
@@ -410,7 +422,7 @@ service cloud.firestore {
         incoming().ownerId == request.auth.uid &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time &&
-        isActiveVerified();
+        isActiveAccount();
       allow update: if isValidId(storeId) &&
         isValidStore(incoming()) &&
         (existing().ownerId == request.auth.uid || isAdmin()) &&
@@ -419,7 +431,7 @@ service cloud.firestore {
         incoming().ownerId == existing().ownerId &&
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time &&
-        isActiveVerified() &&
+        isActiveAccount() &&
         (
           isAdmin() ||
           incoming().diff(existing()).affectedKeys().hasOnly([
@@ -430,7 +442,7 @@ service cloud.firestore {
             'categories', 'customDomain', 'published', 'updatedAt'
           ])
         );
-      allow delete: if isValidId(storeId) && isActiveVerified() && (
+      allow delete: if isValidId(storeId) && isActiveAccount() && (
         existing().ownerId == request.auth.uid || isAdmin()
       );
 
@@ -450,7 +462,7 @@ service cloud.firestore {
           incoming().ownerId == request.auth.uid &&
           incoming().createdAt == request.time &&
           incoming().updatedAt == request.time &&
-          isActiveVerified() &&
+          isActiveAccount() &&
           exists(/databases/$(database)/documents/stores/$(storeId)) &&
           get(/databases/$(database)/documents/stores/$(storeId)).data.ownerId == request.auth.uid;
         allow update: if isValidId(storeId) && isValidId(productId) &&
@@ -460,7 +472,7 @@ service cloud.firestore {
           incoming().ownerId == existing().ownerId &&
           incoming().createdAt == existing().createdAt &&
           incoming().updatedAt == request.time &&
-          isActiveVerified() &&
+          isActiveAccount() &&
           (
             isAdmin() ||
             (
@@ -471,7 +483,7 @@ service cloud.firestore {
               ])
             )
           );
-        allow delete: if isValidId(storeId) && isValidId(productId) && isActiveVerified() && (
+        allow delete: if isValidId(storeId) && isValidId(productId) && isActiveAccount() && (
           isAdmin() ||
           get(/databases/$(database)/documents/stores/$(storeId)).data.ownerId == request.auth.uid
         );
@@ -501,7 +513,7 @@ service cloud.firestore {
           incoming().ownerId == existing().ownerId &&
           incoming().createdAt == existing().createdAt &&
           incoming().updatedAt == request.time &&
-          isActiveVerified() &&
+          isActiveAccount() &&
           (
             isAdmin() ||
             (
@@ -526,7 +538,7 @@ service cloud.firestore {
           get(/databases/$(database)/documents/stores/$(storeId)).data.ownerId == incoming().ownerId;
         allow update: if isValidId(storeId) && isValidId(orderNumber) &&
           isValidOrderStatusRecord(incoming()) &&
-          isActiveVerified() &&
+          isActiveAccount() &&
           (get(/databases/$(database)/documents/stores/$(storeId)).data.ownerId == request.auth.uid || isAdmin()) &&
           incoming().id == existing().id &&
           incoming().orderNumber == existing().orderNumber &&
@@ -550,7 +562,7 @@ service cloud.firestore {
           incoming().ownerId == request.auth.uid &&
           incoming().createdAt == request.time &&
           incoming().updatedAt == request.time &&
-          isActiveVerified() &&
+          isActiveAccount() &&
           exists(/databases/$(database)/documents/stores/$(storeId)) &&
           get(/databases/$(database)/documents/stores/$(storeId)).data.ownerId == request.auth.uid;
         allow update: if isValidId(storeId) && isValidId(couponId) &&
@@ -560,9 +572,9 @@ service cloud.firestore {
           incoming().ownerId == existing().ownerId &&
           incoming().createdAt == existing().createdAt &&
           incoming().updatedAt == request.time &&
-          isActiveVerified() &&
+          isActiveAccount() &&
           (get(/databases/$(database)/documents/stores/$(storeId)).data.ownerId == request.auth.uid || isAdmin());
-        allow delete: if isValidId(storeId) && isValidId(couponId) && isActiveVerified() && (
+        allow delete: if isValidId(storeId) && isValidId(couponId) && isActiveAccount() && (
           isAdmin() ||
           get(/databases/$(database)/documents/stores/$(storeId)).data.ownerId == request.auth.uid
         );
@@ -584,7 +596,7 @@ service cloud.firestore {
           incoming().createdAt == request.time &&
           exists(/databases/$(database)/documents/stores/$(storeId)) &&
           get(/databases/$(database)/documents/stores/$(storeId)).data.published == true;
-        allow delete: if isValidId(storeId) && isValidId(reviewId) && isActiveVerified() && (
+        allow delete: if isValidId(storeId) && isValidId(reviewId) && isActiveAccount() && (
           isAdmin() ||
           get(/databases/$(database)/documents/stores/$(storeId)).data.ownerId == request.auth.uid
         );
@@ -600,7 +612,7 @@ service cloud.firestore {
           exists(/databases/$(database)/documents/stores/$(storeId)) &&
           get(/databases/$(database)/documents/stores/$(storeId)).data.published == true &&
           get(/databases/$(database)/documents/stores/$(storeId)).data.ownerId == incoming().ownerId;
-        allow delete: if isValidId(storeId) && isValidId(subscriberId) && isActiveVerified() && (
+        allow delete: if isValidId(storeId) && isValidId(subscriberId) && isActiveAccount() && (
           isAdmin() ||
           get(/databases/$(database)/documents/stores/$(storeId)).data.ownerId == request.auth.uid
         );

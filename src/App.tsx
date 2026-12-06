@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   createUserWithEmailAndPassword,
   onAuthStateChanged,
@@ -10,7 +10,7 @@ import {
   User,
 } from 'firebase/auth';
 import { Ban, LogOut, Plus } from 'lucide-react';
-import { auth, googleProvider } from './lib/firebase';
+import { appleProvider, auth, googleProvider } from './lib/firebase';
 import {
   checkIsPlatformAdmin,
   getMerchantProfile,
@@ -96,7 +96,8 @@ function AppContent({ introDone }: { introDone: boolean }) {
   const [ownerSessionToken, setOwnerSessionToken] = useState<string | null>(null);
   const [ownerSessionMode, setOwnerSessionMode] = useState<'env' | 'claimed'>('env');
   const [guideOpen, setGuideOpen] = useState(false);
-  const [guideAutoChecked, setGuideAutoChecked] = useState(false);
+  const guideCheckedUidRef = useRef<string | null>(null);
+  const firstTimeAccountUidRef = useRef<string | null>(null);
 
   const navigate = (path: string) => {
     window.history.pushState({}, '', path);
@@ -127,7 +128,7 @@ function AppContent({ introDone }: { introDone: boolean }) {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const isModifier = e.ctrlKey || e.metaKey;
-      const isKeyA = e.key.toLowerCase() === 'a' || e.code === 'KeyA';
+      const isKeyA = (e.key || '').toLowerCase() === 'a' || e.code === 'KeyA';
       if (isModifier && e.shiftKey && isKeyA) {
         e.preventDefault();
         if (ownerSessionToken && isPlatformAdmin) {
@@ -195,9 +196,10 @@ function AppContent({ introDone }: { introDone: boolean }) {
     };
   }, [authReady, user]);
 
+  const guideStorageKey = user ? `${GUIDE_STORAGE_KEY}_${user.uid}` : GUIDE_STORAGE_KEY;
+
   useEffect(() => {
     if (
-      guideAutoChecked ||
       !introDone ||
       route.type !== 'studio' ||
       workspaceMode !== 'studio' ||
@@ -207,26 +209,37 @@ function AppContent({ introDone }: { introDone: boolean }) {
     ) {
       return;
     }
-    setGuideAutoChecked(true);
+    // Auto-start guide strictly for 1st-time newly created accounts (not returning existing accounts)
+    if (firstTimeAccountUidRef.current !== user.uid) {
+      return;
+    }
+    if (guideCheckedUidRef.current === user.uid) {
+      return;
+    }
+    guideCheckedUidRef.current = user.uid;
+    firstTimeAccountUidRef.current = null;
     try {
-      if (!localStorage.getItem(GUIDE_STORAGE_KEY)) {
+      if (!localStorage.getItem(guideStorageKey)) {
         const timer = window.setTimeout(() => setGuideOpen(true), 450);
         return () => window.clearTimeout(timer);
       }
     } catch {
-      // ignore
+      setGuideOpen(true);
     }
   }, [
-    guideAutoChecked,
     introDone,
     route.type,
     workspaceMode,
     user,
     merchant?.onboardingCompleted,
     editingProfile,
+    guideStorageKey,
   ]);
 
-  const mapFirebaseAuthError = (err: unknown): string => {
+  const mapFirebaseAuthError = (
+    err: unknown,
+    providerLabel: 'Google' | 'Apple' | 'Email' = 'Google'
+  ): string => {
     const code =
       typeof err === 'object' && err !== null && 'code' in err
         ? String((err as { code?: string }).code || '')
@@ -234,7 +247,13 @@ function AppContent({ introDone }: { introDone: boolean }) {
     const msg = err instanceof Error ? err.message : '';
 
     if (code === 'auth/operation-not-allowed' || msg.includes('operation-not-allowed')) {
+      if (providerLabel === 'Apple') {
+        return 'Apple Sign-In is not enabled yet in Firebase Console (Authentication → Sign-in method → Apple). Enable it there or continue with Google.';
+      }
       return 'Email/Password sign-in is not enabled yet in Firebase Console (Authentication → Sign-in method → Email/Password). Please enable it or use Continue with Google.';
+    }
+    if (code === 'auth/account-exists-with-different-credential') {
+      return 'An account already exists with this email using a different sign-in method. Try signing in with Google or Email instead.';
     }
     if (code === 'auth/email-already-in-use') {
       return 'An account with this email already exists. Switch to Sign In instead.';
@@ -256,7 +275,7 @@ function AppContent({ introDone }: { introDone: boolean }) {
       return 'Too many attempts. Please wait a moment and try again.';
     }
     if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
-      return 'Google sign-in was cancelled. Please try again.';
+      return `${providerLabel} sign-in was cancelled. Please try again.`;
     }
     if (code === 'auth/unauthorized-domain') {
       return 'This domain is not yet added under Firebase Authentication → Settings → Authorized domains.';
@@ -270,7 +289,19 @@ function AppContent({ introDone }: { introDone: boolean }) {
     try {
       await signInWithPopup(auth, googleProvider);
     } catch (err) {
-      setAuthError(mapFirebaseAuthError(err));
+      setAuthError(mapFirebaseAuthError(err, 'Google'));
+    } finally {
+      setSigningIn(false);
+    }
+  };
+
+  const handleAppleSignIn = async () => {
+    setAuthError('');
+    setSigningIn(true);
+    try {
+      await signInWithPopup(auth, appleProvider);
+    } catch (err) {
+      setAuthError(mapFirebaseAuthError(err, 'Apple'));
     } finally {
       setSigningIn(false);
     }
@@ -368,6 +399,7 @@ function AppContent({ introDone }: { introDone: boolean }) {
       return (
         <LandingAuthView
           onSignIn={handleSignIn}
+          onAppleSignIn={handleAppleSignIn}
           onEmailSignIn={handleEmailSignIn}
           onEmailSignUp={handleEmailSignUp}
           onPasswordReset={handlePasswordReset}
@@ -440,6 +472,10 @@ function AppContent({ introDone }: { introDone: boolean }) {
           initialName={user.displayName || ''}
           existingProfile={merchant}
           onComplete={(saved) => {
+            const isFirstTimeAccount = !merchant || !merchant.onboardingCompleted;
+            if (isFirstTimeAccount) {
+              firstTimeAccountUidRef.current = user.uid;
+            }
             setMerchant(saved);
             setEditingProfile(false);
           }}
@@ -579,7 +615,11 @@ function AppContent({ introDone }: { introDone: boolean }) {
         onGoogleSignIn={handleSignIn}
         onUnlocked={handleOwnerUnlocked}
       />
-      <CuteGuideBot open={guideOpen} onFinish={() => setGuideOpen(false)} />
+      <CuteGuideBot
+        open={guideOpen}
+        storageKey={guideStorageKey}
+        onFinish={() => setGuideOpen(false)}
+      />
     </>
   );
 }

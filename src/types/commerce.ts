@@ -12,9 +12,16 @@ export type CurrencyCode =
 
 export type StylePreset =
   | 'Minimal Luxe'
+  | 'Obsidian Noir'
+  | 'Nordic Studio'
   | 'Cyber Tech'
   | 'Warm Organic'
+  | 'Matcha Kyoto'
   | 'Street Bold'
+  | 'Velvet Crimson'
+  | 'Cobalt Bauhaus'
+  | 'Desert Terracotta'
+  | 'Aurora Glass'
   | 'Pastel Boutique';
 
 export type StoreFontPair =
@@ -23,9 +30,11 @@ export type StoreFontPair =
   | 'Organic'
   | 'Tech'
   | 'Brutalist'
-  | 'Modern';
+  | 'Modern'
+  | 'Geometric'
+  | 'Monograph';
 
-export type HeroLayout = 'Split' | 'Cinematic' | 'Minimal';
+export type HeroLayout = 'Split' | 'Cinematic' | 'Minimal' | 'Lookbook' | 'Showcase';
 
 export type OrderStatus =
   | 'Pending'

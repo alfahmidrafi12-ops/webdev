@@ -58,25 +58,46 @@ export function AppShell({
   const selectedStore =
     stores.find((s) => s.id === activeStoreId) || stores[0] || null;
 
+  const ownerInitials = (merchant.ownerName || 'CR')
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() || '')
+    .join('');
+
   return (
     <div className="h-screen overflow-hidden bg-[#F6F5F1] text-[#121417] flex flex-col lg:flex-row">
       {/* Desktop Deep Obsidian Studio Rail */}
       <aside className="hidden lg:flex w-[264px] bg-[#0D1016] text-slate-100 border-r border-white/10 flex-col shrink-0">
         {/* Brand Row */}
-        <div className="h-14 px-4 border-b border-white/10 flex items-center justify-between">
+        <div className="h-14 px-4 border-b border-white/[0.08] flex items-center justify-between gap-2">
           <button
             type="button"
             onClick={() => onSelectMode('studio')}
-            className="flex items-center gap-2.5 cursor-pointer"
+            className="flex items-center gap-2.5 cursor-pointer min-w-0"
           >
             <img
               src="/assets/aistudio/Metallic_C_and_S_Emblem_88927f2e.png"
               alt="Crecker Studio logo"
               className="w-7 h-7 rounded-lg object-cover bg-black shrink-0 border border-white/15"
             />
-            <span className="text-sm font-bold tracking-tight text-white">
-              Crecker Studio
-            </span>
+            <div className="min-w-0 text-left">
+              <span className="text-sm font-bold tracking-tight text-white block leading-none">
+                Crecker Studio
+              </span>
+              <span className="text-[10px] text-slate-400 tracking-wide block mt-0.5">
+                Commerce OS
+              </span>
+            </div>
+          </button>
+          <button
+            type="button"
+            onClick={() => onSelectMode('studio')}
+            title="New Storefront"
+            aria-label="Create new storefront"
+            className="w-7 h-7 rounded-lg bg-white/[0.07] hover:bg-white/[0.14] border border-white/10 flex items-center justify-center text-slate-200 transition-colors cursor-pointer shrink-0"
+          >
+            <Plus className="w-3.5 h-3.5" />
           </button>
         </div>
 
@@ -162,6 +183,9 @@ export function AppShell({
 
         {/* Workspace Navigation */}
         <nav className="p-3 space-y-1 flex-1 overflow-y-auto">
+          <p className="px-3 pt-1 pb-1.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500">
+            Workspace
+          </p>
           <button
             type="button"
             onClick={() => onSelectMode('studio')}
@@ -241,9 +265,11 @@ export function AppShell({
           <button
             type="button"
             onClick={onEditProfile}
-            className="w-full p-2.5 rounded-xl hover:bg-white/[0.07] flex items-center gap-2.5 text-left transition-colors cursor-pointer"
+            className="w-full p-2.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.06] flex items-center gap-2.5 text-left transition-colors cursor-pointer"
           >
-            <UserCircle2 className="w-8 h-8 text-slate-400 shrink-0" />
+            <div className="w-8 h-8 rounded-lg bg-amber-400/90 text-[#0D1016] text-xs font-bold flex items-center justify-center shrink-0">
+              {ownerInitials}
+            </div>
             <div className="min-w-0 flex-1">
               <p className="text-xs font-semibold text-white truncate">
                 {merchant.ownerName}
@@ -269,14 +295,18 @@ export function AppShell({
       {/* Main Viewport Column */}
       <div className="flex-1 min-w-0 flex flex-col h-full overflow-hidden">
         {/* Compact App Top Bar */}
-        <header className="h-[52px] lg:h-14 bg-white/85 lg:bg-[#F6F5F1]/90 backdrop-blur-md border-b border-[#E4E2DC] px-3.5 lg:px-6 flex items-center justify-between gap-3 shrink-0 z-20">
+        <header className="h-[52px] lg:h-14 bg-white/90 lg:bg-[#F6F5F1]/90 backdrop-blur-md border-b border-[#E4E2DC] px-3.5 lg:px-6 flex items-center justify-between gap-3 shrink-0 z-20">
           <div className="flex items-center gap-2.5 min-w-0">
             <img
               src="/assets/aistudio/Metallic_C_and_S_Emblem_88927f2e.png"
               alt="Crecker Studio logo"
               className="lg:hidden w-7 h-7 rounded-lg object-cover bg-black shrink-0 border border-black/10"
             />
-            <div className="min-w-0">
+            <div className="min-w-0 flex items-center gap-2">
+              <span className="hidden lg:inline text-xs font-medium text-[#7B7F86] whitespace-nowrap">
+                Crecker Studio
+              </span>
+              <span className="hidden lg:inline text-xs text-[#C4C1B8]">/</span>
               <h1 className="text-sm sm:text-base font-semibold text-[#121417] truncate">
                 {pageTitle}
               </h1>

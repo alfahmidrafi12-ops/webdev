@@ -20,6 +20,7 @@ import { StylePreset } from '../types/commerce';
 
 interface LandingAuthViewProps {
   onSignIn: () => void;
+  onAppleSignIn: () => void;
   onEmailSignIn: (email: string, password: string) => Promise<void>;
   onEmailSignUp: (fullName: string, email: string, password: string) => Promise<void>;
   onPasswordReset: (email: string) => Promise<boolean>;
@@ -47,6 +48,14 @@ function GoogleMark() {
         fill="#34A853"
         d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.76-2.91c-1.08.72-2.45 1.16-4.17 1.16-3.05 0-5.63-1.91-6.61-4.76l-4.1 3.18C3.26 21.31 7.31 24 12 24z"
       />
+    </svg>
+  );
+}
+
+function AppleMark() {
+  return (
+    <svg className="w-4 h-4 shrink-0 fill-current" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M17.05 20.28c-.98.95-2.05.88-3.08.4-1.09-.5-2.08-.48-3.24 0-1.44.62-2.2.44-3.06-.4C2.79 15.25 3.51 7.59 9.05 7.31c1.35.07 2.29.74 3.08.8 1.18-.24 2.31-.93 3.57-.84 1.51.12 2.65.72 3.4 1.8-3.12 1.87-2.38 5.98.48 7.13-.57 1.5-1.31 2.99-2.54 4.09l.01-.01zM12.03 7.25c-.15-2.23 1.66-4.07 3.74-4.25.29 2.58-2.34 4.5-3.74 4.25z" />
     </svg>
   );
 }
@@ -185,6 +194,7 @@ const SHOWCASE_MODES: Array<{
 
 export function LandingAuthView({
   onSignIn,
+  onAppleSignIn,
   onEmailSignIn,
   onEmailSignUp,
   onPasswordReset,
@@ -259,33 +269,33 @@ export function LandingAuthView({
   const displayedError = localError || authError;
 
   return (
-    <div className="min-h-screen lg:h-screen lg:overflow-hidden bg-[#F6F5F1] text-[#121417] grid grid-cols-1 lg:grid-cols-12">
+    <div className="min-h-[100dvh] lg:h-screen lg:overflow-hidden bg-[#F6F5F1] text-[#121417] grid grid-cols-1 lg:grid-cols-12">
       {/* Left: Editorial Sign-In & Create Account Atelier */}
-      <div className="lg:col-span-5 bg-white border-b lg:border-b-0 lg:border-r border-[#E4E2DC] flex flex-col justify-between p-5 sm:p-8 lg:p-10 lg:overflow-y-auto">
+      <div className="lg:col-span-5 bg-[#F6F5F1] sm:bg-white border-b lg:border-b-0 lg:border-r border-[#E4E2DC] flex flex-col justify-between px-4 py-4 sm:p-8 lg:p-10 lg:overflow-y-auto">
         {/* Top Brand Row */}
-        <div className="flex items-center justify-between gap-4">
-          <div className="flex items-center gap-2.5 min-w-0">
+        <div className="flex items-center justify-between gap-3 max-w-[400px] sm:max-w-none w-full mx-auto lg:mx-0">
+          <div className="flex items-center gap-2 min-w-0">
             <img
               src="/assets/aistudio/Metallic_C_and_S_Emblem_88927f2e.png"
               alt="Crecker Studio logo"
-              className="w-9 h-9 rounded-xl object-cover bg-black shrink-0 shadow-sm border border-black/10"
+              className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl object-cover bg-black shrink-0 shadow-xs border border-black/10"
             />
-            <span className="text-base font-bold tracking-tight text-[#121417] whitespace-nowrap">
+            <span className="text-[15px] sm:text-base font-bold tracking-tight text-[#121417] whitespace-nowrap">
               Crecker Studio
             </span>
           </div>
-          <span className="text-xs font-medium text-[#64686E] whitespace-nowrap shrink-0">
-            Commerce Platform
+          <span className="text-[11px] sm:text-xs font-medium text-[#64686E] whitespace-nowrap shrink-0">
+            Commerce Studio
           </span>
         </div>
 
-        {/* Center Hero & Auth Card */}
-        <div className="my-6 lg:my-6 max-w-md w-full mx-auto lg:mx-0">
-          <p className="text-[11px] sm:text-xs font-medium text-[#64686E] mb-2">
+        {/* Center Hero & Auth Card (Crisp Framed Mobile Card, Full Atelier on Desktop) */}
+        <div className="my-3.5 sm:my-6 max-w-[400px] sm:max-w-md w-full mx-auto lg:mx-0 bg-white sm:bg-transparent border border-[#E4E2DC] sm:border-0 rounded-2xl sm:rounded-none p-4 sm:p-0 shadow-xs sm:shadow-none">
+          <p className="hidden sm:block text-xs font-medium text-[#64686E] mb-2">
             Storefront Builder · Checkout &amp; Coupons · Merchant Admin
           </p>
           <h1
-            className="text-[1.75rem] sm:text-[2.25rem] font-semibold text-[#121417] tracking-tight leading-[1.08] mb-2"
+            className="text-[1.35rem] sm:text-[2.15rem] font-semibold text-[#121417] tracking-tight leading-[1.12] mb-1.5 sm:mb-2"
             style={{ textWrap: 'balance' }}
           >
             Build a{' '}
@@ -294,16 +304,16 @@ export function LandingAuthView({
             </span>{' '}
             storefront ready to sell today.
           </h1>
-          <p className="text-xs sm:text-sm text-[#52565C] leading-relaxed mb-5">
-            Sign in to your workspace or create a merchant account to publish your live storefront.
+          <p className="text-xs sm:text-sm text-[#52565C] leading-relaxed mb-3.5 sm:mb-5">
+            Sign in or create a merchant account to launch your live storefront.
           </p>
 
           {/* Segmented Auth Mode Switcher: Sign In | Create Account */}
-          <div className="grid grid-cols-2 gap-1 p-1 bg-[#F2F0EA] rounded-xl mb-4">
+          <div className="grid grid-cols-2 gap-1 p-1 bg-[#F2F0EA] rounded-xl mb-3.5 sm:mb-4">
             <button
               type="button"
               onClick={() => switchAuthMode('signin')}
-              className={`min-h-[42px] px-3 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
+              className={`min-h-[38px] sm:min-h-[42px] px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
                 authMode === 'signin'
                   ? 'bg-white text-[#121417] shadow-xs'
                   : 'text-[#64686E] hover:text-[#121417]'
@@ -314,7 +324,7 @@ export function LandingAuthView({
             <button
               type="button"
               onClick={() => switchAuthMode('signup')}
-              className={`min-h-[42px] px-3 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
+              className={`min-h-[38px] sm:min-h-[42px] px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
                 authMode === 'signup'
                   ? 'bg-white text-[#121417] shadow-xs'
                   : 'text-[#64686E] hover:text-[#121417]'
@@ -325,14 +335,14 @@ export function LandingAuthView({
           </div>
 
           {/* Email / Password Auth Form */}
-          <form onSubmit={handleSubmit} className="space-y-3">
+          <form onSubmit={handleSubmit} className="space-y-2.5 sm:space-y-3">
             {authMode === 'signup' && (
               <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">
+                <label className="block text-[11px] sm:text-xs font-medium text-slate-700 mb-1">
                   Full Name
                 </label>
                 <div className="relative">
-                  <UserIcon className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <UserIcon className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     type="text"
                     required
@@ -340,18 +350,18 @@ export function LandingAuthView({
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
                     placeholder="Jordan Vance"
-                    className="w-full min-h-[46px] pl-10 pr-3.5 py-2.5 text-sm border border-[#E4E2DC] rounded-xl bg-[#FAF9F6] focus:bg-white focus:border-[#0D1016] focus:outline-none transition-colors"
+                    className="w-full min-h-[42px] sm:min-h-[46px] pl-9 sm:pl-10 pr-3.5 py-2 text-sm border border-[#E4E2DC] rounded-xl bg-[#FAF9F6] focus:bg-white focus:border-[#0D1016] focus:outline-none transition-colors"
                   />
                 </div>
               </div>
             )}
 
             <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
+              <label className="block text-[11px] sm:text-xs font-medium text-slate-700 mb-1">
                 Email Address
               </label>
               <div className="relative">
-                <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="email"
                   required
@@ -359,14 +369,14 @@ export function LandingAuthView({
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="you@brand.com"
-                  className="w-full min-h-[46px] pl-10 pr-3.5 py-2.5 text-sm border border-[#E4E2DC] rounded-xl bg-[#FAF9F6] focus:bg-white focus:border-[#0D1016] focus:outline-none transition-colors"
+                  className="w-full min-h-[42px] sm:min-h-[46px] pl-9 sm:pl-10 pr-3.5 py-2 text-sm border border-[#E4E2DC] rounded-xl bg-[#FAF9F6] focus:bg-white focus:border-[#0D1016] focus:outline-none transition-colors"
                 />
               </div>
             </div>
 
             <div>
               <div className="flex items-center justify-between mb-1">
-                <label className="text-xs font-medium text-slate-700">
+                <label className="text-[11px] sm:text-xs font-medium text-slate-700">
                   Password
                 </label>
                 {authMode === 'signin' && (
@@ -381,7 +391,7 @@ export function LandingAuthView({
                 )}
               </div>
               <div className="relative">
-                <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type={showPassword ? 'text' : 'password'}
                   required
@@ -390,13 +400,13 @@ export function LandingAuthView({
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder={authMode === 'signup' ? 'At least 6 characters' : 'Enter your password'}
-                  className="w-full min-h-[46px] pl-10 pr-11 py-2.5 text-sm border border-[#E4E2DC] rounded-xl bg-[#FAF9F6] focus:bg-white focus:border-[#0D1016] focus:outline-none transition-colors"
+                  className="w-full min-h-[42px] sm:min-h-[46px] pl-9 sm:pl-10 pr-10 py-2 text-sm border border-[#E4E2DC] rounded-xl bg-[#FAF9F6] focus:bg-white focus:border-[#0D1016] focus:outline-none transition-colors"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword((s) => !s)}
                   aria-label={showPassword ? 'Hide password' : 'Show password'}
-                  className="w-10 h-10 absolute right-1 top-1/2 -translate-y-1/2 flex items-center justify-center text-slate-400 hover:text-slate-700 cursor-pointer"
+                  className="w-9 h-9 absolute right-1 top-1/2 -translate-y-1/2 flex items-center justify-center text-slate-400 hover:text-slate-700 cursor-pointer"
                 >
                   {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
@@ -404,13 +414,13 @@ export function LandingAuthView({
             </div>
 
             {displayedError && (
-              <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-xl px-3.5 py-2.5 leading-relaxed">
+              <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-xl px-3 py-2 leading-relaxed">
                 {displayedError}
               </p>
             )}
 
             {resetSent && (
-              <p className="text-xs text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-xl px-3.5 py-2.5 leading-relaxed">
+              <p className="text-xs text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2 leading-relaxed">
                 Password reset link sent to {email.trim()}. Check your inbox.
               </p>
             )}
@@ -418,7 +428,7 @@ export function LandingAuthView({
             <button
               type="submit"
               disabled={signingIn}
-              className="group w-full min-h-[48px] inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-semibold text-white bg-[#0D1016] rounded-xl hover:bg-[#1C222E] active:scale-[0.99] disabled:opacity-60 transition-all cursor-pointer shadow-xs"
+              className="group w-full min-h-[44px] sm:min-h-[46px] inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-[#0D1016] rounded-xl hover:bg-[#1C222E] active:scale-[0.99] disabled:opacity-60 transition-all cursor-pointer shadow-xs"
             >
               <span>
                 {signingIn
@@ -434,50 +444,62 @@ export function LandingAuthView({
           </form>
 
           {/* Hairline Divider */}
-          <div className="my-4 flex items-center gap-3">
+          <div className="my-3.5 sm:my-4 flex items-center gap-3">
             <span className="flex-1 h-px bg-[#ECEAE4]" />
-            <span className="text-[11px] font-medium text-[#7B7F86]">or</span>
+            <span className="text-[11px] font-medium text-[#7B7F86]">or continue with</span>
             <span className="flex-1 h-px bg-[#ECEAE4]" />
           </div>
 
-          {/* Single Google Sign-In CTA */}
-          <button
-            type="button"
-            onClick={onSignIn}
-            disabled={signingIn}
-            className="w-full min-h-[48px] inline-flex items-center justify-center gap-3 px-5 py-2.5 text-sm font-semibold text-[#121417] bg-white border border-[#D8D5CD] rounded-xl hover:bg-[#FAF9F6] active:scale-[0.99] disabled:opacity-60 transition-all cursor-pointer"
-          >
-            <GoogleMark />
-            <span>Continue with Google</span>
-          </button>
+          {/* Federated OAuth Providers: Google & Apple */}
+          <div className="space-y-2">
+            <button
+              type="button"
+              onClick={onSignIn}
+              disabled={signingIn}
+              className="w-full min-h-[43px] sm:min-h-[46px] inline-flex items-center justify-center gap-2.5 px-4 py-2 text-[13px] sm:text-sm font-semibold text-[#121417] bg-white border border-[#D8D5CD] rounded-xl hover:bg-[#FAF9F6] active:scale-[0.99] disabled:opacity-60 transition-all cursor-pointer"
+            >
+              <GoogleMark />
+              <span>Continue with Google</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onAppleSignIn}
+              disabled={signingIn}
+              className="w-full min-h-[43px] sm:min-h-[46px] inline-flex items-center justify-center gap-2.5 px-4 py-2 text-[13px] sm:text-sm font-semibold text-white bg-[#0D1016] border border-[#0D1016] rounded-xl hover:bg-[#1A202C] active:scale-[0.99] disabled:opacity-60 transition-all cursor-pointer"
+            >
+              <AppleMark />
+              <span>Continue with Apple</span>
+            </button>
+          </div>
 
           {/* Mobile Compact Capability Strip */}
-          <div className="mt-6 pt-5 border-t border-[#ECEAE4] grid grid-cols-3 gap-2 sm:hidden">
-            <div className="p-2.5 rounded-xl bg-[#FAF9F6] border border-[#ECEAE4]">
-              <Sparkles className="w-4 h-4 text-[#121417] mb-1.5" />
-              <p className="text-[11px] font-semibold text-[#121417] leading-tight">
-                5 Store Themes
+          <div className="mt-4 pt-3.5 border-t border-[#ECEAE4] grid grid-cols-3 gap-1.5 sm:hidden">
+            <div className="p-2 rounded-lg bg-[#FAF9F6] border border-[#ECEAE4]">
+              <Sparkles className="w-3.5 h-3.5 text-[#121417] mb-1" />
+              <p className="text-[10px] font-semibold text-[#121417] leading-tight">
+                5 Themes
               </p>
-              <p className="text-[10px] text-[#64686E] mt-0.5 leading-snug">
-                8 starter items
-              </p>
-            </div>
-            <div className="p-2.5 rounded-xl bg-[#FAF9F6] border border-[#ECEAE4]">
-              <Globe className="w-4 h-4 text-[#121417] mb-1.5" />
-              <p className="text-[11px] font-semibold text-[#121417] leading-tight">
-                Live Store Link
-              </p>
-              <p className="text-[10px] text-[#64686E] mt-0.5 leading-snug">
-                Order tracking
+              <p className="text-[9px] text-[#64686E] mt-0.5 leading-tight">
+                AI catalog
               </p>
             </div>
-            <div className="p-2.5 rounded-xl bg-[#FAF9F6] border border-[#ECEAE4]">
-              <ShieldCheck className="w-4 h-4 text-[#121417] mb-1.5" />
-              <p className="text-[11px] font-semibold text-[#121417] leading-tight">
-                Admin Console
+            <div className="p-2 rounded-lg bg-[#FAF9F6] border border-[#ECEAE4]">
+              <Globe className="w-3.5 h-3.5 text-[#121417] mb-1" />
+              <p className="text-[10px] font-semibold text-[#121417] leading-tight">
+                Live Link
               </p>
-              <p className="text-[10px] text-[#64686E] mt-0.5 leading-snug">
-                Coupons &amp; CSV
+              <p className="text-[9px] text-[#64686E] mt-0.5 leading-tight">
+                Fast checkout
+              </p>
+            </div>
+            <div className="p-2 rounded-lg bg-[#FAF9F6] border border-[#ECEAE4]">
+              <ShieldCheck className="w-3.5 h-3.5 text-[#121417] mb-1" />
+              <p className="text-[10px] font-semibold text-[#121417] leading-tight">
+                Admin App
+              </p>
+              <p className="text-[9px] text-[#64686E] mt-0.5 leading-tight">
+                Orders &amp; CSV
               </p>
             </div>
           </div>

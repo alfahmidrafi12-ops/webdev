@@ -122,15 +122,28 @@
         },
         "stylePreset": {
           "type": "string",
-          "enum": ["Minimal Luxe", "Cyber Tech", "Warm Organic", "Street Bold", "Pastel Boutique"]
+          "enum": [
+            "Minimal Luxe",
+            "Obsidian Noir",
+            "Nordic Studio",
+            "Cyber Tech",
+            "Warm Organic",
+            "Matcha Kyoto",
+            "Street Bold",
+            "Velvet Crimson",
+            "Cobalt Bauhaus",
+            "Desert Terracotta",
+            "Aurora Glass",
+            "Pastel Boutique"
+          ]
         },
         "fontPair": {
           "type": "string",
-          "enum": ["Couture", "Editorial", "Organic", "Tech", "Brutalist", "Modern"]
+          "enum": ["Couture", "Editorial", "Organic", "Tech", "Brutalist", "Modern", "Geometric", "Monograph"]
         },
         "heroLayout": {
           "type": "string",
-          "enum": ["Split", "Cinematic", "Minimal"]
+          "enum": ["Split", "Cinematic", "Minimal", "Lookbook", "Showcase"]
         },
         "category": {
           "type": "string",

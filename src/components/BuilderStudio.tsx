@@ -88,6 +88,7 @@ export function BuilderStudio({
   const [previewDevice, setPreviewDevice] = useState<'desktop' | 'mobile'>('desktop');
   const [simBagCount, setSimBagCount] = useState(0);
   const [simSaved, setSimSaved] = useState<Record<string, boolean>>({});
+  const simSavedCount = Object.values(simSaved).filter(Boolean).length;
   const [generating, setGenerating] = useState(false);
   const [generationStep, setGenerationStep] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
@@ -97,6 +98,7 @@ export function BuilderStudio({
   const [domainModalPublished, setDomainModalPublished] = useState(false);
   const [publishingId, setPublishingId] = useState<string | null>(null);
   const [copiedSlug, setCopiedSlug] = useState<string | null>(null);
+  const [styleMoodFilter, setStyleMoodFilter] = useState<'all' | 'light' | 'dark'>('all');
 
   const handleStyleChange = (preset: StylePreset) => {
     const cfg = STYLE_PRESETS[preset];
@@ -421,6 +423,35 @@ export function BuilderStudio({
             </div>
           </div>
 
+          {stores.length > 0 && (
+            <div className="grid grid-cols-3 gap-3 sm:gap-4">
+              <div className="bg-white border border-[#E4E2DC] rounded-2xl p-4">
+                <p className="text-[11px] font-medium uppercase tracking-wider text-[#64686E]">
+                  Storefronts
+                </p>
+                <p className="text-xl sm:text-2xl font-semibold text-[#121417] font-mono-tabular mt-1">
+                  {stores.length}
+                </p>
+              </div>
+              <div className="bg-white border border-[#E4E2DC] rounded-2xl p-4">
+                <p className="text-[11px] font-medium uppercase tracking-wider text-[#64686E]">
+                  Published Live
+                </p>
+                <p className="text-xl sm:text-2xl font-semibold text-emerald-700 font-mono-tabular mt-1">
+                  {liveCount}
+                </p>
+              </div>
+              <div className="bg-white border border-[#E4E2DC] rounded-2xl p-4">
+                <p className="text-[11px] font-medium uppercase tracking-wider text-[#64686E]">
+                  Draft / Paused
+                </p>
+                <p className="text-xl sm:text-2xl font-semibold text-[#121417] font-mono-tabular mt-1">
+                  {stores.length - liveCount}
+                </p>
+              </div>
+            </div>
+          )}
+
           {stores.length === 0 ? (
             <div className="bg-white border border-[#E4E2DC] rounded-2xl p-12 text-center">
               <Store className="w-10 h-10 text-slate-300 mx-auto mb-3" />
@@ -485,9 +516,29 @@ export function BuilderStudio({
                       <p className="text-sm text-[#121417] line-clamp-2 leading-snug">
                         {store.tagline}
                       </p>
-                      <p className="text-xs font-mono-tabular text-[#7B7F86] mt-2 truncate">
-                        /store/{store.slug}
-                      </p>
+                      <div className="mt-2.5 flex items-center justify-between gap-2">
+                        <p className="text-xs font-mono-tabular text-[#7B7F86] truncate">
+                          /store/{store.slug}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => handleCopyUrl(store.slug)}
+                          className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-[#52565C] bg-[#FAF9F6] border border-[#E4E2DC] rounded-lg hover:bg-[#ECEAE4] shrink-0 cursor-pointer"
+                          title="Copy live storefront link"
+                        >
+                          {copiedSlug === store.slug ? (
+                            <>
+                              <Check className="w-3 h-3 text-emerald-600" />
+                              <span>Copied</span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="w-3 h-3" />
+                              <span>Copy</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
                     </div>
 
                     <div className="grid grid-cols-2 gap-2 pt-3 border-t border-[#F0EEE9]">
@@ -571,8 +622,11 @@ export function BuilderStudio({
               mobileBuilderPane === 'customize' ? 'block' : 'hidden xl:block'
             }`}
           >
-            <div className="flex items-start justify-between gap-4">
+            <div className="flex items-start justify-between gap-4 pb-4 border-b border-[#F0EEE9]">
               <div>
+                <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#7B7F86] mb-1">
+                  01 · Brand Identity &amp; Starter Kits
+                </p>
                 <h2 className="text-lg sm:text-xl font-semibold text-[#121417] tracking-tight">
                   Create a Flagship Storefront
                 </h2>
@@ -764,46 +818,86 @@ export function BuilderStudio({
             {/* Tactile Design Style Specimen Cards */}
             <div data-tour="theme-style" className="border-t border-[#F0EEE9] pt-5 space-y-5">
               <div>
-                <label className="block text-xs font-medium text-slate-700 mb-3">
-                  Design Style System
-                </label>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {(Object.keys(STYLE_PRESETS) as StylePreset[]).map((presetKey) => {
-                    const cfg = STYLE_PRESETS[presetKey];
-                    const selected = stylePreset === presetKey;
-                    return (
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                  <div>
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#7B7F86] mb-1">
+                      02 · Style &amp; Typography System
+                    </p>
+                    <label className="block text-xs font-medium text-slate-700">
+                      Design Style System ({Object.keys(STYLE_PRESETS).length} Themes)
+                    </label>
+                  </div>
+                  <div className="inline-flex items-center p-0.5 rounded-lg bg-[#F1EFEA] border border-[#E4E2DC]">
+                    {(
+                      [
+                        { id: 'all', label: 'All (12)' },
+                        { id: 'light', label: 'Light (8)' },
+                        { id: 'dark', label: 'Dark (4)' },
+                      ] as const
+                    ).map((tab) => (
                       <button
-                        key={presetKey}
+                        key={tab.id}
                         type="button"
-                        onClick={() => handleStyleChange(presetKey)}
-                        className={`text-left p-3 rounded-xl border transition-all cursor-pointer flex items-center gap-3.5 ${
-                          selected
-                            ? 'border-[#0D1016] ring-2 ring-[#0D1016]/12 bg-[#FAF9F6]'
-                            : 'border-[#E4E2DC] hover:border-slate-300 bg-white'
+                        onClick={() => setStyleMoodFilter(tab.id)}
+                        className={`px-2.5 py-1 text-[11px] font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+                          styleMoodFilter === tab.id
+                            ? 'bg-white text-[#121417] shadow-xs'
+                            : 'text-[#64686E] hover:text-[#121417]'
                         }`}
                       >
-                        <div
-                          className={`w-14 h-12 shrink-0 border ${cfg.border} ${cfg.pageBg} ${cfg.textPrimary} ${cfg.radiusCard} flex flex-col items-center justify-between p-1.5 overflow-hidden`}
-                        >
-                          <span className={`text-sm font-semibold leading-none mt-0.5 ${cfg.headingClass}`}>
-                            Aa
-                          </span>
-                          <span
-                            className="w-full h-1.5 rounded-full"
-                            style={{ backgroundColor: cfg.defaultAccent }}
-                          />
-                        </div>
-                        <div className="min-w-0">
-                          <span className={`text-sm font-semibold text-[#121417] block ${cfg.headingClass}`}>
-                            {cfg.label}
-                          </span>
-                          <p className="text-[11px] text-[#64686E] leading-snug mt-0.5 line-clamp-2">
-                            {cfg.subtitle}
-                          </p>
-                        </div>
+                        {tab.label}
                       </button>
-                    );
-                  })}
+                    ))}
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-[380px] overflow-y-auto pr-1">
+                  {(Object.keys(STYLE_PRESETS) as StylePreset[])
+                    .filter((presetKey) => {
+                      if (styleMoodFilter === 'light') return !STYLE_PRESETS[presetKey].isDark;
+                      if (styleMoodFilter === 'dark') return STYLE_PRESETS[presetKey].isDark;
+                      return true;
+                    })
+                    .map((presetKey) => {
+                      const cfg = STYLE_PRESETS[presetKey];
+                      const selected = stylePreset === presetKey;
+                      return (
+                        <button
+                          key={presetKey}
+                          type="button"
+                          onClick={() => handleStyleChange(presetKey)}
+                          className={`text-left p-2.5 rounded-xl border transition-all cursor-pointer flex items-center gap-3 ${
+                            selected
+                              ? 'border-[#0D1016] ring-2 ring-[#0D1016]/12 bg-[#FAF9F6]'
+                              : 'border-[#E4E2DC] hover:border-slate-300 bg-white'
+                          }`}
+                        >
+                          <div
+                            className={`w-13 h-11 shrink-0 border ${cfg.border} ${cfg.pageBg} ${cfg.textPrimary} ${cfg.radiusCard} flex flex-col items-center justify-between p-1.5 overflow-hidden`}
+                          >
+                            <span className={`text-sm font-semibold leading-none mt-0.5 ${cfg.headingClass}`}>
+                              Aa
+                            </span>
+                            <span
+                              className="w-full h-1.5 rounded-full"
+                              style={{ backgroundColor: cfg.defaultAccent }}
+                            />
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center justify-between gap-1.5">
+                              <span className={`text-sm font-semibold text-[#121417] truncate ${cfg.headingClass}`}>
+                                {cfg.label}
+                              </span>
+                              <span className="text-[10px] text-[#7B7F86] shrink-0">
+                                {cfg.isDark ? 'Dark' : 'Light'}
+                              </span>
+                            </div>
+                            <p className="text-[11px] text-[#64686E] leading-snug mt-0.5 line-clamp-2">
+                              {cfg.subtitle}
+                            </p>
+                          </div>
+                        </button>
+                      );
+                    })}
                 </div>
               </div>
 
@@ -879,7 +973,11 @@ export function BuilderStudio({
             </div>
 
             {/* Currency & Tactile Feature Switches */}
-            <div className="border-t border-[#F0EEE9] pt-5 grid grid-cols-1 sm:grid-cols-2 gap-6">
+            <div className="border-t border-[#F0EEE9] pt-5 space-y-4">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#7B7F86]">
+                03 · Currency &amp; Storefront Modules
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1.5">
                   Store Currency
@@ -934,6 +1032,7 @@ export function BuilderStudio({
                     );
                   })}
                 </div>
+              </div>
               </div>
             </div>
 
@@ -1072,14 +1171,46 @@ export function BuilderStudio({
                           {previewBrand}
                         </span>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => setSimBagCount(0)}
-                        title="Click to reset simulated bag"
-                        className={`text-[11px] font-mono-tabular ${previewTheme.textMuted} shrink-0 cursor-pointer`}
-                      >
-                        Bag ({simBagCount})
-                      </button>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => setSimSaved({})}
+                          title="Click to reset simulated wishlist"
+                          className={`inline-flex items-center gap-1 text-[11px] font-medium cursor-pointer transition-colors ${
+                            simSavedCount > 0 ? 'text-rose-500' : previewTheme.textMuted
+                          }`}
+                        >
+                          <Heart
+                            className={`w-3 h-3 ${
+                              simSavedCount > 0 ? 'fill-rose-500 text-rose-500' : ''
+                            }`}
+                          />
+                          <span className="hidden sm:inline">Wishlist</span>
+                          <motion.span
+                            key={`sim-wish-count-${simSavedCount}`}
+                            initial={{ scale: 1.28 }}
+                            animate={{ scale: 1 }}
+                            transition={{ type: 'spring', stiffness: 500, damping: 20 }}
+                            className={`inline-flex items-center justify-center min-w-[16px] h-4 px-1 rounded-full font-mono-tabular text-[10px] font-semibold ${
+                              simSavedCount > 0
+                                ? 'bg-rose-600 text-white'
+                                : previewTheme.isDark
+                                  ? 'bg-white/12 text-white/80'
+                                  : 'bg-black/8 text-current'
+                            }`}
+                          >
+                            {simSavedCount}
+                          </motion.span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setSimBagCount(0)}
+                          title="Click to reset simulated bag"
+                          className={`text-[11px] font-mono-tabular ${previewTheme.textMuted} shrink-0 cursor-pointer`}
+                        >
+                          Bag ({simBagCount})
+                        </button>
+                      </div>
                     </div>
 
                     {heroLayout === 'Minimal' ? (
@@ -1106,6 +1237,70 @@ export function BuilderStudio({
                             referrerPolicy="no-referrer"
                             className="w-full h-full object-cover"
                           />
+                        </div>
+                      </div>
+                    ) : heroLayout === 'Lookbook' ? (
+                      <div className="p-3 grid grid-cols-12 gap-2.5 items-stretch">
+                        <div className={`col-span-6 p-3 border ${previewTheme.border} ${previewTheme.cardBg} ${previewTheme.radiusCard} flex flex-col justify-between`}>
+                          <div>
+                            <p className={`text-[8px] uppercase tracking-[0.18em] mb-1.5 ${previewTheme.textMuted}`}>
+                              {stylePreset}
+                            </p>
+                            <h3 className={`text-base font-semibold leading-tight mb-1.5 ${previewTheme.headingClass}`}>
+                              {previewBrand}
+                            </h3>
+                            <p className={`text-[10px] line-clamp-2 ${previewTheme.textMuted}`}>
+                              {previewTagline}
+                            </p>
+                          </div>
+                          <span
+                            className={`inline-block w-fit mt-2 px-2.5 py-1 text-[9px] font-semibold ${previewTheme.radiusButton}`}
+                            style={{ backgroundColor: accentColor, color: previewBtnText }}
+                          >
+                            Shop Collection
+                          </span>
+                        </div>
+                        <div className={`col-span-6 h-36 overflow-hidden border ${previewTheme.border} ${previewTheme.radiusCard}`}>
+                          <img
+                            src={previewTheme.defaultHeroImage}
+                            alt="Lookbook preview"
+                            referrerPolicy="no-referrer"
+                            className="w-full h-full object-cover"
+                          />
+                        </div>
+                      </div>
+                    ) : heroLayout === 'Showcase' ? (
+                      <div className="p-3">
+                        <div className={`border ${previewTheme.border} ${previewTheme.cardBg} ${previewTheme.radiusCard} overflow-hidden grid grid-cols-12`}>
+                          <div className="col-span-7 p-3 flex flex-col justify-between">
+                            <div>
+                              <h3 className={`text-base font-semibold leading-tight mb-1 ${previewTheme.headingClass}`}>
+                                {previewBrand}
+                              </h3>
+                              <p className={`text-[10px] line-clamp-2 mb-2 ${previewTheme.textMuted}`}>
+                                {previewTagline}
+                              </p>
+                              <span
+                                className={`inline-block px-2.5 py-1 text-[9px] font-semibold ${previewTheme.radiusButton}`}
+                                style={{ backgroundColor: accentColor, color: previewBtnText }}
+                              >
+                                Shop Collection
+                              </span>
+                            </div>
+                            <div className={`grid grid-cols-3 gap-1 pt-2 mt-2 border-t ${previewTheme.border} text-[8px] font-mono-tabular ${previewTheme.textMuted}`}>
+                              <span>8 Items</span>
+                              <span>4 Lines</span>
+                              <span>Tracked</span>
+                            </div>
+                          </div>
+                          <div className="col-span-5 h-36 overflow-hidden">
+                            <img
+                              src={previewTheme.defaultHeroImage}
+                              alt="Showcase preview"
+                              referrerPolicy="no-referrer"
+                              className="w-full h-full object-cover"
+                            />
+                          </div>
                         </div>
                       </div>
                     ) : (
@@ -1184,20 +1379,31 @@ export function BuilderStudio({
                             referrerPolicy="no-referrer"
                             className="w-full h-full object-cover"
                           />
-                          <button
+                          <motion.button
                             type="button"
+                            whileTap={{ scale: 0.82 }}
                             onClick={() =>
                               setSimSaved((s) => ({ ...s, [demo.title]: !s[demo.title] }))
                             }
                             aria-label={`Save ${demo.title}`}
                             className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-white/90 text-[#121417] flex items-center justify-center shadow-xs cursor-pointer"
                           >
-                            <Heart
-                              className={`w-3 h-3 ${
-                                simSaved[demo.title] ? 'fill-rose-500 text-rose-500' : ''
-                              }`}
-                            />
-                          </button>
+                            <motion.span
+                              animate={
+                                simSaved[demo.title]
+                                  ? { scale: [1, 1.45, 0.9, 1.1, 1] }
+                                  : { scale: 1 }
+                              }
+                              transition={{ duration: 0.38, ease: [0.16, 1, 0.3, 1] }}
+                              className="inline-flex items-center justify-center"
+                            >
+                              <Heart
+                                className={`w-3 h-3 ${
+                                  simSaved[demo.title] ? 'fill-rose-500 text-rose-500' : ''
+                                }`}
+                              />
+                            </motion.span>
+                          </motion.button>
                         </div>
                         <div className="p-2.5 flex items-center justify-between gap-1.5">
                           <div className="min-w-0">

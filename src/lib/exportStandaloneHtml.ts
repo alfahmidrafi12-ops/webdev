@@ -94,10 +94,40 @@ function getStandalonePalette(
     Tech: { heading: "'Space Grotesk', system-ui, sans-serif", body: "'Manrope', system-ui, sans-serif" },
     Brutalist: { heading: "'Bebas Neue', Impact, sans-serif", body: "'Manrope', system-ui, sans-serif" },
     Modern: { heading: "'Syne', system-ui, sans-serif", body: "'Plus Jakarta Sans', system-ui, sans-serif" },
+    Geometric: { heading: "'Outfit', system-ui, sans-serif", body: "'Plus Jakarta Sans', system-ui, sans-serif" },
+    Monograph: { heading: "'Cormorant Garamond', Georgia, serif", body: "'Manrope', system-ui, sans-serif" },
   };
   const customFont = fontPair ? fontLookup[fontPair] : undefined;
 
   switch (stylePreset) {
+    case 'Obsidian Noir':
+      return {
+        pageBg: '#08090C',
+        surfaceBg: '#101218',
+        cardBg: '#14171F',
+        textPrimary: '#F6F3EC',
+        textMuted: '#A39E93',
+        border: '#272B36',
+        radius: '4px',
+        btnRadius: '2px',
+        headingFont: customFont?.heading || "'Cormorant Garamond', Georgia, serif",
+        bodyFont: customFont?.body || "'Manrope', system-ui, sans-serif",
+        isDark: true,
+      };
+    case 'Nordic Studio':
+      return {
+        pageBg: '#F4F6F9',
+        surfaceBg: '#E7EBF1',
+        cardBg: '#FFFFFF',
+        textPrimary: '#0F172A',
+        textMuted: '#526075',
+        border: '#DCE2EC',
+        radius: '12px',
+        btnRadius: '8px',
+        headingFont: customFont?.heading || "'Outfit', system-ui, sans-serif",
+        bodyFont: customFont?.body || "'Plus Jakarta Sans', system-ui, sans-serif",
+        isDark: false,
+      };
     case 'Cyber Tech':
       return {
         pageBg: '#090D16',
@@ -126,6 +156,20 @@ function getStandalonePalette(
         bodyFont: customFont?.body || "'DM Sans', system-ui, sans-serif",
         isDark: false,
       };
+    case 'Matcha Kyoto':
+      return {
+        pageBg: '#F3F5EF',
+        surfaceBg: '#E6ECDF',
+        cardBg: '#FAFBF8',
+        textPrimary: '#1D2920',
+        textMuted: '#5A6B5D',
+        border: '#D5DEC9',
+        radius: '16px',
+        btnRadius: '10px',
+        headingFont: customFont?.heading || "'Fraunces', Georgia, serif",
+        bodyFont: customFont?.body || "'DM Sans', system-ui, sans-serif",
+        isDark: false,
+      };
     case 'Street Bold':
       return {
         pageBg: '#F3F3F1',
@@ -139,6 +183,62 @@ function getStandalonePalette(
         headingFont: customFont?.heading || "'Bebas Neue', Impact, sans-serif",
         bodyFont: customFont?.body || "'Manrope', system-ui, sans-serif",
         isDark: false,
+      };
+    case 'Velvet Crimson':
+      return {
+        pageBg: '#140B0E',
+        surfaceBg: '#1E1015',
+        cardBg: '#26141A',
+        textPrimary: '#FDF4F5',
+        textMuted: '#C6A7AF',
+        border: '#3E222B',
+        radius: '10px',
+        btnRadius: '4px',
+        headingFont: customFont?.heading || "'Playfair Display', Georgia, serif",
+        bodyFont: customFont?.body || "'Lora', Georgia, serif",
+        isDark: true,
+      };
+    case 'Cobalt Bauhaus':
+      return {
+        pageBg: '#F5F6F8',
+        surfaceBg: '#E8EBEF',
+        cardBg: '#FFFFFF',
+        textPrimary: '#0B1220',
+        textMuted: '#4B5565',
+        border: 'rgba(11,18,32,0.2)',
+        radius: '2px',
+        btnRadius: '2px',
+        headingFont: customFont?.heading || "'Space Grotesk', system-ui, sans-serif",
+        bodyFont: customFont?.body || "'Manrope', system-ui, sans-serif",
+        isDark: false,
+      };
+    case 'Desert Terracotta':
+      return {
+        pageBg: '#FAF1E8',
+        surfaceBg: '#F1E1D2',
+        cardBg: '#FFFBF7',
+        textPrimary: '#2C1B14',
+        textMuted: '#785E52',
+        border: '#E6CEBC',
+        radius: '18px',
+        btnRadius: '999px',
+        headingFont: customFont?.heading || "'Playfair Display', Georgia, serif",
+        bodyFont: customFont?.body || "'DM Sans', system-ui, sans-serif",
+        isDark: false,
+      };
+    case 'Aurora Glass':
+      return {
+        pageBg: '#070B19',
+        surfaceBg: '#0E152B',
+        cardBg: '#131C38',
+        textPrimary: '#F4F6FF',
+        textMuted: '#9CA8CC',
+        border: '#273561',
+        radius: '18px',
+        btnRadius: '999px',
+        headingFont: customFont?.heading || "'Syne', system-ui, sans-serif",
+        bodyFont: customFont?.body || "'Plus Jakarta Sans', system-ui, sans-serif",
+        isDark: true,
       };
     case 'Pastel Boutique':
       return {

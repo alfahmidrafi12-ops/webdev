@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { ArrowLeft, ArrowRight, RotateCcw, Sparkles, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Pause, Play, RotateCcw, Sparkles, X } from 'lucide-react';
 
-export const GUIDE_STORAGE_KEY = 'crecker_guide_completed_v1';
+export const GUIDE_STORAGE_KEY = 'crecker_guide_completed_v2';
 
 interface GuideStep {
   id: string;
@@ -10,55 +10,62 @@ interface GuideStep {
   title: string;
   message: string;
   mood: 'wave' | 'curious' | 'excited' | 'wink';
+  durationMs: number;
 }
 
 const GUIDE_STEPS: GuideStep[] = [
   {
     id: 'welcome',
-    title: 'Hey! Ami Kiko, tomar Studio Buddy',
+    title: "Hi! I'm Kiko, your Studio Guide",
     message:
-      'First time? Chinta nai! Ami ghure ghure dekhiye dichi kivabe 1 minute-e tomar nijer online store banabe.',
+      "First time here? Sit back and relax! I'll glide around the studio automatically and show you how to launch your online store in under a minute.",
     mood: 'wave',
+    durationMs: 5200,
   },
   {
     id: 'starter-kits',
     targetSelector: '[data-tour="starter-kits"]',
-    title: '1. Brand Kit ba Name Boshau',
+    title: '1. Choose a Brand Kit or Name It',
     message:
-      'Ekhan theke ekta ready Brand Kit tap korte paro, othoba niche tomar nijer Brand Name, Category ar Tagline likhe nao!',
+      'Pick a ready-made Brand Kit with one click to get started quickly, or enter your own Brand Name, Category, and Tagline right here.',
     mood: 'curious',
+    durationMs: 5400,
   },
   {
     id: 'theme-style',
     targetSelector: '[data-tour="theme-style"]',
-    title: '2. Style, Font & Hero Sajau',
+    title: '2. Customize Style, Fonts & Hero',
     message:
-      'Tomar shop-er vibe onujayi Design Style, alada Google Font pairing ar Hero layout choose koro.',
+      "Match your brand's personality with curated design presets, paired Google Fonts, accent colors, and your favorite hero layout.",
     mood: 'excited',
+    durationMs: 5400,
   },
   {
     id: 'live-canvas',
     targetSelector: '[data-tour="live-canvas"]',
-    title: '3. Live Preview Check Koro',
+    title: '3. Interactive Live Preview',
     message:
-      'Dekho! Ekhane Desktop ar Mobile duibhabe-i store dekha jay—even cart-eo add kore test korte parbe.',
+      'Watch every design change happen in real time! Switch between Desktop and Mobile views, search items, or test adding products to the bag.',
     mood: 'wink',
+    durationMs: 5400,
   },
   {
     id: 'publish-btn',
     targetSelector: '[data-tour="publish-btn"]',
-    title: '4. Click Korlei Store Live!',
+    title: '4. Publish Your Storefront Live',
     message:
-      'Sob thik thakle AI diye auto 8-ta product shoho site banau, ba AI chara Starter Catalog diye instant publish koro!',
+      'Ready to launch? Generate an entire 8-product AI catalog in seconds or publish instantly with a curated starter collection.',
     mood: 'excited',
+    durationMs: 5400,
   },
   {
     id: 'nav-stores',
     targetSelector: '[data-tour="nav-stores"]',
-    title: '5. Storefronts & Admin Control',
+    title: '5. Manage Stores, Orders & Links',
     message:
-      'Publish howar por ekhan theke sob stores, orders, coupon ar live link manage korte parbe. Happy selling!',
+      'After publishing, visit Storefronts anytime to copy your live store link, manage inventory, track orders, and create promo codes. Happy selling!',
     mood: 'wave',
+    durationMs: 4800,
   },
 ];
 
@@ -71,6 +78,7 @@ interface RectBox {
 
 interface CuteGuideBotProps {
   open: boolean;
+  storageKey?: string;
   onFinish: () => void;
 }
 
@@ -220,12 +228,26 @@ function KikoSvgMascot({
   );
 }
 
-export function CuteGuideBot({ open, onFinish }: CuteGuideBotProps) {
+export function CuteGuideBot({
+  open,
+  storageKey = GUIDE_STORAGE_KEY,
+  onFinish,
+}: CuteGuideBotProps) {
   const [stepIdx, setStepIdx] = useState(0);
+  const [autoPlaying, setAutoPlaying] = useState(true);
   const [targetRect, setTargetRect] = useState<RectBox | null>(null);
   const [viewport, setViewport] = useState({ w: 1200, h: 800 });
 
   const step = GUIDE_STEPS[stepIdx] || GUIDE_STEPS[0];
+
+  const completeGuide = useCallback(() => {
+    try {
+      localStorage.setItem(storageKey, '1');
+    } catch {
+      // ignore storage failure
+    }
+    onFinish();
+  }, [onFinish, storageKey]);
 
   const syncMeasurements = useCallback(() => {
     if (typeof window === 'undefined') return;
@@ -248,6 +270,7 @@ export function CuteGuideBot({ open, onFinish }: CuteGuideBotProps) {
   useEffect(() => {
     if (!open) {
       setStepIdx(0);
+      setAutoPlaying(true);
       return;
     }
 
@@ -274,12 +297,39 @@ export function CuteGuideBot({ open, onFinish }: CuteGuideBotProps) {
     if (open) syncMeasurements();
   }, [open, stepIdx, syncMeasurements]);
 
+  // Hands-free autonomous auto-roam progression
+  useEffect(() => {
+    if (!open || !autoPlaying) return;
+
+    const timer = window.setTimeout(() => {
+      if (stepIdx < GUIDE_STEPS.length - 1) {
+        setStepIdx((i) => i + 1);
+      } else {
+        completeGuide();
+      }
+    }, step.durationMs);
+
+    return () => window.clearTimeout(timer);
+  }, [open, autoPlaying, stepIdx, step.durationMs, completeGuide]);
+
+  // Escape key dismisses cleanly
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        completeGuide();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, completeGuide]);
+
   if (!open) return null;
 
   const isMobile = viewport.w < 640;
-  const bubbleWidth = isMobile ? Math.min(viewport.w - 24, 340) : 340;
+  const bubbleWidth = isMobile ? Math.min(viewport.w - 24, 348) : 352;
   const totalUnitWidth = isMobile ? bubbleWidth : bubbleWidth + 84;
-  const unitHeightEstimate = 210;
+  const unitHeightEstimate = 225;
 
   let unitX = Math.max(12, Math.round((viewport.w - totalUnitWidth) / 2));
   let unitY = Math.max(20, Math.round((viewport.h - unitHeightEstimate) / 2));
@@ -290,7 +340,7 @@ export function CuteGuideBot({ open, onFinish }: CuteGuideBotProps) {
     if (isMobile) {
       unitX = Math.max(12, Math.round((viewport.w - totalUnitWidth) / 2));
       const spaceBelow = viewport.h - (targetRect.top + targetRect.height);
-      if (spaceBelow > 235) {
+      if (spaceBelow > 240) {
         unitY = Math.min(
           viewport.h - unitHeightEstimate - 72,
           Math.round(targetRect.top + targetRect.height + 12)
@@ -320,22 +370,13 @@ export function CuteGuideBot({ open, onFinish }: CuteGuideBotProps) {
         );
         const spaceBelow = viewport.h - (targetRect.top + targetRect.height);
         unitY =
-          spaceBelow >= 220
+          spaceBelow >= 230
             ? Math.round(targetRect.top + targetRect.height + padding)
             : Math.max(16, Math.round(targetRect.top - unitHeightEstimate - padding));
         botOnRight = false;
       }
     }
   }
-
-  const completeGuide = () => {
-    try {
-      localStorage.setItem(GUIDE_STORAGE_KEY, '1');
-    } catch {
-      // ignore storage failure
-    }
-    onFinish();
-  };
 
   const isLastStep = stepIdx === GUIDE_STEPS.length - 1;
 
@@ -346,7 +387,7 @@ export function CuteGuideBot({ open, onFinish }: CuteGuideBotProps) {
           className="fixed inset-0 z-[90] pointer-events-none"
           role="dialog"
           aria-modal="false"
-          aria-label="Kiko Studio Walkthrough Guide"
+          aria-label="Kiko Autonomous Studio Guide"
         >
           {/* Gentle Backdrop Tint */}
           <motion.div
@@ -365,7 +406,7 @@ export function CuteGuideBot({ open, onFinish }: CuteGuideBotProps) {
                 width: targetRect.width + 12,
                 height: targetRect.height + 12,
               }}
-              transition={{ type: 'spring', stiffness: 220, damping: 26 }}
+              transition={{ type: 'spring', stiffness: 200, damping: 24 }}
               className="fixed rounded-2xl border-2 border-amber-400 shadow-[0_0_0_9999px_rgba(13,16,22,0.22),0_0_28px_rgba(251,191,36,0.45)] pointer-events-none"
             />
           )}
@@ -375,7 +416,7 @@ export function CuteGuideBot({ open, onFinish }: CuteGuideBotProps) {
             initial={{ opacity: 0, scale: 0.88, x: unitX, y: unitY + 18 }}
             animate={{ opacity: 1, scale: 1, x: unitX, y: unitY }}
             exit={{ opacity: 0, scale: 0.88 }}
-            transition={{ type: 'spring', stiffness: 165, damping: 20 }}
+            transition={{ type: 'spring', stiffness: 155, damping: 20 }}
             className={`fixed top-0 left-0 pointer-events-auto flex ${
               isMobile
                 ? 'flex-col items-start gap-2'
@@ -393,23 +434,48 @@ export function CuteGuideBot({ open, onFinish }: CuteGuideBotProps) {
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.22 }}
               style={{ width: bubbleWidth }}
-              className="bg-[#0D1016] text-white border border-amber-300/35 rounded-2xl p-4 shadow-2xl space-y-3"
+              className="bg-[#0D1016] text-white border border-amber-300/35 rounded-2xl p-4 shadow-2xl space-y-3 overflow-hidden relative"
             >
-              <div className="flex items-start justify-between gap-2">
+              {/* Autonomous step progress bar */}
+              <div className="absolute top-0 left-0 right-0 h-1 bg-white/10">
+                {autoPlaying && (
+                  <motion.div
+                    key={`progress-${step.id}-${autoPlaying}`}
+                    initial={{ scaleX: 0 }}
+                    animate={{ scaleX: 1 }}
+                    transition={{ duration: step.durationMs / 1000, ease: 'linear' }}
+                    className="h-full origin-left bg-gradient-to-r from-amber-300 via-amber-400 to-yellow-200"
+                  />
+                )}
+              </div>
+
+              <div className="flex items-start justify-between gap-2 pt-0.5">
                 <div className="flex items-center gap-1.5 text-[11px] font-semibold text-amber-300">
                   <Sparkles className="w-3.5 h-3.5 shrink-0" />
                   <span>
-                    Kiko Guide · Step {stepIdx + 1}/{GUIDE_STEPS.length}
+                    Kiko Auto-Tour · {stepIdx + 1}/{GUIDE_STEPS.length}
                   </span>
                 </div>
-                <button
-                  type="button"
-                  onClick={completeGuide}
-                  aria-label="Close guide"
-                  className="w-6 h-6 rounded-lg flex items-center justify-center text-slate-400 hover:text-white hover:bg-white/10 cursor-pointer"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setAutoPlaying((p) => !p)}
+                    aria-label={autoPlaying ? 'Pause auto tour' : 'Resume auto tour'}
+                    title={autoPlaying ? 'Pause auto tour' : 'Resume auto tour'}
+                    className="w-6 h-6 rounded-lg flex items-center justify-center text-amber-300 hover:text-amber-200 hover:bg-white/10 cursor-pointer"
+                  >
+                    {autoPlaying ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3" />}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={completeGuide}
+                    aria-label="Skip guide"
+                    title="Skip guide"
+                    className="w-6 h-6 rounded-lg flex items-center justify-center text-slate-400 hover:text-white hover:bg-white/10 cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
               </div>
 
               <div className="space-y-1">
@@ -417,7 +483,7 @@ export function CuteGuideBot({ open, onFinish }: CuteGuideBotProps) {
                 <p className="text-xs text-slate-300 leading-relaxed">{step.message}</p>
               </div>
 
-              {/* Progress Dots & Controls */}
+              {/* Progress Dots & Optional Quick Controls */}
               <div className="pt-2 border-t border-white/10 flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1">
                   {GUIDE_STEPS.map((s, idx) => (
@@ -438,10 +504,10 @@ export function CuteGuideBot({ open, onFinish }: CuteGuideBotProps) {
                     <button
                       type="button"
                       onClick={() => setStepIdx((i) => Math.max(0, i - 1))}
-                      className="min-h-[32px] px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/15 text-[11px] font-medium text-white inline-flex items-center gap-1 cursor-pointer"
+                      className="min-h-[30px] px-2 py-1 rounded-lg bg-white/10 hover:bg-white/15 text-[11px] font-medium text-white inline-flex items-center gap-1 cursor-pointer"
+                      aria-label="Previous step"
                     >
                       <ArrowLeft className="w-3 h-3" />
-                      <span>Back</span>
                     </button>
                   )}
 
@@ -449,8 +515,11 @@ export function CuteGuideBot({ open, onFinish }: CuteGuideBotProps) {
                     <>
                       <button
                         type="button"
-                        onClick={() => setStepIdx(0)}
-                        className="min-h-[32px] px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/15 text-[11px] font-medium text-slate-200 inline-flex items-center gap-1 cursor-pointer"
+                        onClick={() => {
+                          setStepIdx(0);
+                          setAutoPlaying(true);
+                        }}
+                        className="min-h-[30px] px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/15 text-[11px] font-medium text-slate-200 inline-flex items-center gap-1 cursor-pointer"
                         title="Replay tour"
                       >
                         <RotateCcw className="w-3 h-3" />
@@ -458,18 +527,18 @@ export function CuteGuideBot({ open, onFinish }: CuteGuideBotProps) {
                       <button
                         type="button"
                         onClick={completeGuide}
-                        className="min-h-[32px] px-3.5 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 text-[#0D1016] text-[11px] font-bold cursor-pointer"
+                        className="min-h-[30px] px-3 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 text-[#0D1016] text-[11px] font-bold cursor-pointer"
                       >
-                        Got it!
+                        Done
                       </button>
                     </>
                   ) : (
                     <button
                       type="button"
                       onClick={() => setStepIdx((i) => Math.min(GUIDE_STEPS.length - 1, i + 1))}
-                      className="min-h-[32px] px-3.5 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 text-[#0D1016] text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                      className="min-h-[30px] px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/15 text-white text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer"
                     >
-                      <span>Next</span>
+                      <span>Skip</span>
                       <ArrowRight className="w-3 h-3" />
                     </button>
                   )}

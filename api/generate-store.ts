@@ -3,9 +3,16 @@ import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 
 const HERO_IMAGE_BY_STYLE: Record<string, string> = {
   'Minimal Luxe': '/src/assets/images/hero_minimal_luxe_1796050236948.jpg',
+  'Obsidian Noir': '/src/assets/images/hero_obsidian_noir_1796530551595.jpg',
+  'Nordic Studio': '/src/assets/images/hero_nordic_studio_1796530551575.jpg',
   'Cyber Tech': '/src/assets/images/hero_cyber_tech_1796050236676.jpg',
   'Warm Organic': '/src/assets/images/hero_warm_organic_1796050236803.jpg',
+  'Matcha Kyoto': '/src/assets/images/hero_matcha_kyoto_1796530552213.jpg',
   'Street Bold': '/src/assets/images/hero_street_bold_1796095325152.jpg',
+  'Velvet Crimson': '/src/assets/images/hero_velvet_crimson_1796530552353.jpg',
+  'Cobalt Bauhaus': '/src/assets/images/product_tech_device_1796050237684.jpg',
+  'Desert Terracotta': '/src/assets/images/hero_desert_terracotta_1796530552957.jpg',
+  'Aurora Glass': '/src/assets/images/hero_aurora_glass_1796530553190.jpg',
   'Pastel Boutique': '/src/assets/images/hero_pastel_boutique_1796095326082.jpg',
 };
 
@@ -19,6 +26,12 @@ const PRODUCT_IMAGES_BY_SLOT: Record<string, string> = {
   precision_hardware: '/src/assets/images/hero_cyber_tech_1796050236676.jpg',
   street_lookbook: '/src/assets/images/hero_street_bold_1796095325152.jpg',
   pastel_vanity: '/src/assets/images/hero_pastel_boutique_1796095326082.jpg',
+  luxury_watch: '/src/assets/images/hero_obsidian_noir_1796530551595.jpg',
+  nordic_lounge: '/src/assets/images/hero_nordic_studio_1796530551575.jpg',
+  kyoto_matcha: '/src/assets/images/hero_matcha_kyoto_1796530552213.jpg',
+  velvet_parfum: '/src/assets/images/hero_velvet_crimson_1796530552353.jpg',
+  terracotta_vessel: '/src/assets/images/hero_desert_terracotta_1796530552957.jpg',
+  wearable_audio: '/src/assets/images/hero_aurora_glass_1796530553190.jpg',
 };
 
 function sendJson(res: ServerResponse, statusCode: number, payload: unknown) {
@@ -208,7 +221,7 @@ export default async function handler(
       `- brandStoryBody: 2 concise sentences on materials, craft, and ethos.`,
       `- categories: exactly 4 distinct, logical product category names.`,
       `- products: exactly 8 tailored starter products spanning those 4 categories.`,
-      `  - Each product must have realistic pricing in ${safeCurrency}, compareAtPrice (either 0 or 15-30% higher than price), realistic stock (8 to 65), clean SKU (e.g., BRD-001), 1-2 sentence description, variants (comma-separated choices appropriate to the item such as "S, M, L, XL" or "Sand, Obsidian" or "50ml, 100ml"), featured boolean (mark 3 items true), optional short badgeText ("New Arrival", "Bestseller", "Limited", or ""), and visualSlot chosen from: "studio_object", "tech_device", "apparel_tote", "botanical_skincare", "organic_craft", "luxe_interior", "precision_hardware", "street_lookbook", "pastel_vanity".`,
+      `  - Each product must have realistic pricing in ${safeCurrency}, compareAtPrice (either 0 or 15-30% higher than price), realistic stock (8 to 65), clean SKU (e.g., BRD-001), 1-2 sentence description, variants (comma-separated choices appropriate to the item such as "S, M, L, XL" or "Sand, Obsidian" or "50ml, 100ml"), featured boolean (mark 3 items true), optional short badgeText ("New Arrival", "Bestseller", "Limited", or ""), and visualSlot chosen from: "studio_object", "tech_device", "apparel_tote", "botanical_skincare", "organic_craft", "luxe_interior", "precision_hardware", "street_lookbook", "pastel_vanity", "luxury_watch", "nordic_lounge", "kyoto_matcha", "velvet_parfum", "terracotta_vessel", "wearable_audio".`,
     ].join('\n');
 
     const response = await generateWithRetry(ai, prompt, {
