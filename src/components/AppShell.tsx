@@ -17,7 +17,7 @@ import { useState } from 'react';
 import { MerchantProfile, StoreData } from '../types/commerce';
 import { BrandMark } from './BrandMark';
 
-export type WorkspaceMode = 'studio' | 'stores' | 'admin' | 'platform';
+export type WorkspaceMode = 'studio' | 'stores' | 'admin' | 'account' | 'platform';
 
 interface AppShellProps {
   merchant: MerchantProfile;
@@ -68,7 +68,7 @@ export function AppShell({
   return (
     <div className="h-screen overflow-hidden bg-[#F6F5F1] text-[#121417] flex flex-col lg:flex-row">
       {/* Desktop Deep Obsidian Studio Rail */}
-      <aside className="hidden lg:flex w-[264px] bg-[#0D1016] text-slate-100 border-r border-white/10 flex-col shrink-0">
+      <aside className="hidden lg:flex w-[256px] bg-[#0B0E14] text-slate-100 border-r border-white/10 flex-col shrink-0">
         {/* Brand Row */}
         <div className="h-14 px-4 border-b border-white/[0.08] flex items-center justify-between gap-2">
           <button
@@ -81,14 +81,9 @@ export function AppShell({
               alt="Crecker Studio logo"
               className="w-7 h-7 rounded-lg object-cover bg-black shrink-0 border border-white/15"
             />
-            <div className="min-w-0 text-left">
-              <span className="text-sm font-bold tracking-tight text-white block leading-none">
-                Crecker Studio
-              </span>
-              <span className="text-[10px] text-slate-400 tracking-wide block mt-0.5">
-                Commerce OS
-              </span>
-            </div>
+            <span className="text-sm font-bold tracking-tight text-white whitespace-nowrap truncate">
+              Crecker Studio
+            </span>
           </button>
           <button
             type="button"
@@ -244,6 +239,19 @@ export function AppShell({
             </button>
           )}
 
+          <button
+            type="button"
+            onClick={() => onSelectMode('account')}
+            className={`w-full min-h-[42px] px-3 py-2 rounded-xl flex items-center gap-2.5 text-sm font-medium transition-colors cursor-pointer ${
+              activeMode === 'account'
+                ? 'bg-white text-[#0D1016] font-semibold shadow-sm'
+                : 'text-slate-300 hover:text-white hover:bg-white/[0.07]'
+            }`}
+          >
+            <UserCircle2 className="w-4 h-4" />
+            <span>Account Profile</span>
+          </button>
+
           {isPlatformAdmin && (
             <button
               type="button"
@@ -262,24 +270,35 @@ export function AppShell({
 
         {/* Bottom Merchant Profile Card */}
         <div className="p-3 border-t border-white/10 space-y-1">
-          <button
-            type="button"
-            onClick={onEditProfile}
-            className="w-full p-2.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.06] flex items-center gap-2.5 text-left transition-colors cursor-pointer"
-          >
-            <div className="w-8 h-8 rounded-lg bg-amber-400/90 text-[#0D1016] text-xs font-bold flex items-center justify-center shrink-0">
-              {ownerInitials}
-            </div>
-            <div className="min-w-0 flex-1">
-              <p className="text-xs font-semibold text-white truncate">
-                {merchant.ownerName}
-              </p>
-              <p className="text-[11px] text-slate-400 truncate">
-                {merchant.businessEmail}
-              </p>
-            </div>
-            <Settings className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-          </button>
+          <div className="w-full p-2 rounded-xl bg-white/[0.04] border border-white/[0.06] flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => onSelectMode('account')}
+              className="flex items-center gap-2.5 min-w-0 flex-1 text-left rounded-lg p-0.5 hover:bg-white/[0.04] transition-colors cursor-pointer"
+              title="View read-only Account Profile"
+            >
+              <div className="w-8 h-8 rounded-lg bg-amber-400/90 text-[#0D1016] text-xs font-bold flex items-center justify-center shrink-0">
+                {ownerInitials}
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="text-xs font-semibold text-white truncate">
+                  {merchant.ownerName}
+                </p>
+                <p className="text-[11px] text-slate-400 truncate">
+                  {merchant.businessEmail}
+                </p>
+              </div>
+            </button>
+            <button
+              type="button"
+              onClick={onEditProfile}
+              title="Edit business details"
+              aria-label="Edit business details"
+              className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer shrink-0"
+            >
+              <Settings className="w-3.5 h-3.5" />
+            </button>
+          </div>
 
           <button
             type="button"
@@ -295,7 +314,7 @@ export function AppShell({
       {/* Main Viewport Column */}
       <div className="flex-1 min-w-0 flex flex-col h-full overflow-hidden">
         {/* Compact App Top Bar */}
-        <header className="h-[52px] lg:h-14 bg-white/90 lg:bg-[#F6F5F1]/90 backdrop-blur-md border-b border-[#E4E2DC] px-3.5 lg:px-6 flex items-center justify-between gap-3 shrink-0 z-20">
+        <header className="h-14 bg-white/95 backdrop-blur-md border-b border-[#E6E4DE] px-4 lg:px-8 flex items-center justify-between gap-6 shrink-0 z-20">
           <div className="flex items-center gap-2.5 min-w-0">
             <img
               src="/assets/aistudio/Metallic_C_and_S_Emblem_88927f2e.png"
@@ -304,7 +323,7 @@ export function AppShell({
             />
             <div className="min-w-0 flex items-center gap-2">
               <span className="hidden lg:inline text-xs font-medium text-[#7B7F86] whitespace-nowrap">
-                Crecker Studio
+                Workspace
               </span>
               <span className="hidden lg:inline text-xs text-[#C4C1B8]">/</span>
               <h1 className="text-sm sm:text-base font-semibold text-[#121417] truncate">
@@ -506,9 +525,14 @@ export function AppShell({
 
         <button
           type="button"
-          onClick={onEditProfile}
-          className="min-h-[48px] flex flex-col items-center justify-center text-slate-400 hover:text-white cursor-pointer transition-all active:scale-95"
+          onClick={() => onSelectMode('account')}
+          className={`relative min-h-[48px] flex flex-col items-center justify-center cursor-pointer transition-all active:scale-95 ${
+            activeMode === 'account' ? 'text-white' : 'text-slate-400 hover:text-white'
+          }`}
         >
+          {activeMode === 'account' && (
+            <span className="absolute top-0 w-6 h-0.5 rounded-full bg-amber-400" />
+          )}
           <UserCircle2 className="w-5 h-5" />
           <span className="text-[10px] font-medium tracking-tight mt-0.5">Account</span>
         </button>

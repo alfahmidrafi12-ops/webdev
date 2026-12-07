@@ -75,7 +75,11 @@ export function OnboardingView({
         onboardingCompleted: true,
       };
       await saveMerchantProfile(uid, payload);
-      onComplete({ uid, ...payload });
+      onComplete({
+        uid,
+        ...payload,
+        createdAt: existingProfile?.createdAt,
+      });
     } catch (err) {
       setErrorMsg(formatAppError(err, 'Unable to save business profile.'));
     } finally {

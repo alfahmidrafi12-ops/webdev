@@ -2,6 +2,7 @@ import {
   CurrencyCode,
   GeneratedStorePayload,
   HeroLayout,
+  StoreArchitecture,
   StoreFontPair,
   StylePreset,
 } from '../types/commerce';
@@ -114,12 +115,66 @@ export const HERO_LAYOUT_OPTIONS: Array<{
   },
 ];
 
+export interface ArchitectureOptionConfig {
+  id: StoreArchitecture;
+  label: string;
+  tagline: string;
+  headerStyle: string;
+  catalogStyle: string;
+  cardAspect: string;
+}
+
+export const STORE_ARCHITECTURE_OPTIONS: Record<StoreArchitecture, ArchitectureOptionConfig> = {
+  AtelierEditorial: {
+    id: 'AtelierEditorial',
+    label: 'Atelier Editorial',
+    tagline: 'Centered monogram header, numbered lookbook chapters & tall portrait frames',
+    headerStyle: 'Centered Wordmark',
+    catalogStyle: '3:4 Portrait Archive',
+    cardAspect: 'aspect-[3/4]',
+  },
+  TechBlueprint: {
+    id: 'TechBlueprint',
+    label: 'Tech Blueprint',
+    tagline: 'Command search header, Swiss telemetry spec bar & SKU-indexed hardware cards',
+    headerStyle: 'Command Search Bar',
+    catalogStyle: '4:3 Spec Matrix',
+    cardAspect: 'aspect-[4/3]',
+  },
+  StreetMagazine: {
+    id: 'StreetMagazine',
+    label: 'Street Magazine',
+    tagline: 'Flagship-first bento spotlight hero item, drop poster strip & bold offset borders',
+    headerStyle: 'Bold Drop Nav',
+    catalogStyle: 'Bento Spotlight + Grid',
+    cardAspect: 'aspect-square',
+  },
+  OrganicJournal: {
+    id: 'OrganicJournal',
+    label: 'Organic Journal',
+    tagline: 'Two-tier botanical salon header, craft provenance pillars & soft rounded frames',
+    headerStyle: 'Two-Tier Salon',
+    catalogStyle: '4:5 Soft Botanical',
+    cardAspect: 'aspect-[4/5]',
+  },
+  BoutiqueGallery: {
+    id: 'BoutiqueGallery',
+    label: 'Boutique Gallery',
+    tagline: 'Split Maison header, museum-plinth spotlight & centered gallery captions',
+    headerStyle: 'Split Maison Gallery',
+    catalogStyle: '3:4 Centered Captions',
+    cardAspect: 'aspect-[3/4]',
+  },
+};
+
 export interface StyleThemeConfig {
   id: StylePreset;
   label: string;
   subtitle: string;
   defaultFontPair: StoreFontPair;
   defaultHeroLayout: HeroLayout;
+  defaultArchitecture: StoreArchitecture;
+  cardAspect: string;
   pageBg: string;
   surfaceBg: string;
   cardBg: string;
@@ -143,6 +198,8 @@ export const STYLE_PRESETS: Record<StylePreset, StyleThemeConfig> = {
     subtitle: 'Warm travertine canvas & couture Cormorant serif typography',
     defaultFontPair: 'Couture',
     defaultHeroLayout: 'Split',
+    defaultArchitecture: 'AtelierEditorial',
+    cardAspect: 'aspect-[3/4]',
     pageBg: 'bg-[#FAF8F4]',
     surfaceBg: 'bg-[#F1EDE5]',
     cardBg: 'bg-white',
@@ -164,6 +221,8 @@ export const STYLE_PRESETS: Record<StylePreset, StyleThemeConfig> = {
     subtitle: 'Deep carbon flagship, brushed gold accents & heritage Cormorant',
     defaultFontPair: 'Monograph',
     defaultHeroLayout: 'Lookbook',
+    defaultArchitecture: 'AtelierEditorial',
+    cardAspect: 'aspect-[3/4]',
     pageBg: 'bg-[#08090C]',
     surfaceBg: 'bg-[#101218]',
     cardBg: 'bg-[#14171F]',
@@ -185,6 +244,8 @@ export const STYLE_PRESETS: Record<StylePreset, StyleThemeConfig> = {
     subtitle: 'Cool architectural chalk, glacier slate & Outfit geometric lines',
     defaultFontPair: 'Geometric',
     defaultHeroLayout: 'Lookbook',
+    defaultArchitecture: 'TechBlueprint',
+    cardAspect: 'aspect-[4/3]',
     pageBg: 'bg-[#F4F6F9]',
     surfaceBg: 'bg-[#E7EBF1]',
     cardBg: 'bg-white',
@@ -206,6 +267,8 @@ export const STYLE_PRESETS: Record<StylePreset, StyleThemeConfig> = {
     subtitle: 'Obsidian blueprint dark slate, Space Grotesk & crisp grid accents',
     defaultFontPair: 'Tech',
     defaultHeroLayout: 'Cinematic',
+    defaultArchitecture: 'TechBlueprint',
+    cardAspect: 'aspect-[4/3]',
     pageBg: 'bg-[#090D16]',
     surfaceBg: 'bg-[#101726]',
     cardBg: 'bg-[#141C2E]',
@@ -227,6 +290,8 @@ export const STYLE_PRESETS: Record<StylePreset, StyleThemeConfig> = {
     subtitle: 'Sunlit natural linen, Fraunces organic curves & olive tones',
     defaultFontPair: 'Organic',
     defaultHeroLayout: 'Split',
+    defaultArchitecture: 'OrganicJournal',
+    cardAspect: 'aspect-[4/5]',
     pageBg: 'bg-[#F7F3EA]',
     surfaceBg: 'bg-[#ECE5D7]',
     cardBg: 'bg-[#FDFBF7]',
@@ -248,6 +313,8 @@ export const STYLE_PRESETS: Record<StylePreset, StyleThemeConfig> = {
     subtitle: 'Pale washi stone, tatami moss & tranquil Japanese tea-house serif',
     defaultFontPair: 'Organic',
     defaultHeroLayout: 'Showcase',
+    defaultArchitecture: 'OrganicJournal',
+    cardAspect: 'aspect-[4/5]',
     pageBg: 'bg-[#F3F5EF]',
     surfaceBg: 'bg-[#E6ECDF]',
     cardBg: 'bg-[#FAFBF8]',
@@ -269,6 +336,8 @@ export const STYLE_PRESETS: Record<StylePreset, StyleThemeConfig> = {
     subtitle: 'Architectural concrete, Bebas Neue display & brutalist borders',
     defaultFontPair: 'Brutalist',
     defaultHeroLayout: 'Cinematic',
+    defaultArchitecture: 'StreetMagazine',
+    cardAspect: 'aspect-square',
     pageBg: 'bg-[#F3F3F1]',
     surfaceBg: 'bg-[#E5E5E0]',
     cardBg: 'bg-white',
@@ -290,6 +359,8 @@ export const STYLE_PRESETS: Record<StylePreset, StyleThemeConfig> = {
     subtitle: 'Parisian oxblood night, rose-ivory type & evening atelier drama',
     defaultFontPair: 'Editorial',
     defaultHeroLayout: 'Cinematic',
+    defaultArchitecture: 'BoutiqueGallery',
+    cardAspect: 'aspect-[3/4]',
     pageBg: 'bg-[#140B0E]',
     surfaceBg: 'bg-[#1E1015]',
     cardBg: 'bg-[#26141A]',
@@ -311,6 +382,8 @@ export const STYLE_PRESETS: Record<StylePreset, StyleThemeConfig> = {
     subtitle: 'Gallery white, sharp ink rules, Klein cobalt blue & Swiss precision',
     defaultFontPair: 'Tech',
     defaultHeroLayout: 'Showcase',
+    defaultArchitecture: 'TechBlueprint',
+    cardAspect: 'aspect-[4/3]',
     pageBg: 'bg-[#F5F6F8]',
     surfaceBg: 'bg-[#E8EBEF]',
     cardBg: 'bg-white',
@@ -332,6 +405,8 @@ export const STYLE_PRESETS: Record<StylePreset, StyleThemeConfig> = {
     subtitle: 'Mediterranean limestone, sun-baked clay & sculptural serif curves',
     defaultFontPair: 'Editorial',
     defaultHeroLayout: 'Lookbook',
+    defaultArchitecture: 'OrganicJournal',
+    cardAspect: 'aspect-[4/5]',
     pageBg: 'bg-[#FAF1E8]',
     surfaceBg: 'bg-[#F1E1D2]',
     cardBg: 'bg-[#FFFBF7]',
@@ -353,6 +428,8 @@ export const STYLE_PRESETS: Record<StylePreset, StyleThemeConfig> = {
     subtitle: 'Midnight indigo glass surfaces, Syne display & electric violet edge',
     defaultFontPair: 'Modern',
     defaultHeroLayout: 'Showcase',
+    defaultArchitecture: 'StreetMagazine',
+    cardAspect: 'aspect-[4/5]',
     pageBg: 'bg-[#070B19]',
     surfaceBg: 'bg-[#0E152B]',
     cardBg: 'bg-[#131C38]',
@@ -374,6 +451,8 @@ export const STYLE_PRESETS: Record<StylePreset, StyleThemeConfig> = {
     subtitle: 'Soft alabaster rose, Playfair & Lora literary boutique charm',
     defaultFontPair: 'Editorial',
     defaultHeroLayout: 'Minimal',
+    defaultArchitecture: 'BoutiqueGallery',
+    cardAspect: 'aspect-[3/4]',
     pageBg: 'bg-[#FDF8F7]',
     surfaceBg: 'bg-[#F7EAE8]',
     cardBg: 'bg-white',
@@ -394,20 +473,32 @@ export const STYLE_PRESETS: Record<StylePreset, StyleThemeConfig> = {
 export function resolveStoreTheme(
   stylePreset: StylePreset,
   fontPair?: StoreFontPair,
-  heroLayout?: HeroLayout
-): StyleThemeConfig & { activeFontPair: StoreFontPair; activeHeroLayout: HeroLayout } {
+  heroLayout?: HeroLayout,
+  architecture?: StoreArchitecture
+): StyleThemeConfig & {
+  activeFontPair: StoreFontPair;
+  activeHeroLayout: HeroLayout;
+  activeArchitecture: StoreArchitecture;
+} {
   const base = STYLE_PRESETS[stylePreset] || STYLE_PRESETS['Minimal Luxe'];
   const activeFontPair =
     fontPair && FONT_PAIR_OPTIONS[fontPair] ? fontPair : base.defaultFontPair;
   const fontCfg = FONT_PAIR_OPTIONS[activeFontPair];
   const activeHeroLayout = heroLayout || base.defaultHeroLayout;
+  const activeArchitecture =
+    architecture && STORE_ARCHITECTURE_OPTIONS[architecture]
+      ? architecture
+      : base.defaultArchitecture;
+  const archCfg = STORE_ARCHITECTURE_OPTIONS[activeArchitecture];
 
   return {
     ...base,
     headingClass: fontCfg.headingClass,
     bodyClass: fontCfg.bodyClass,
+    cardAspect: archCfg.cardAspect || base.cardAspect,
     activeFontPair,
     activeHeroLayout,
+    activeArchitecture,
   };
 }
 
@@ -609,49 +700,81 @@ export function slugifyBrand(input: string): string {
 }
 
 export async function compressImageFileToDataUrl(file: File, maxBytes = 180000): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error('Could not read selected image file.'));
-    reader.onload = () => {
+  if (!file) {
+    throw new Error('No image file selected.');
+  }
+
+  const loadImage = (): Promise<HTMLImageElement> =>
+    new Promise((resolve, reject) => {
+      const objectUrl = URL.createObjectURL(file);
       const img = new Image();
-      img.onerror = () => reject(new Error('Invalid image file.'));
       img.onload = () => {
-        const canvas = document.createElement('canvas');
-        const maxDim = 900;
-        let { width, height } = img;
-        if (width > maxDim || height > maxDim) {
-          if (width >= height) {
-            height = Math.round((height * maxDim) / width);
-            width = maxDim;
-          } else {
-            width = Math.round((width * maxDim) / height);
-            height = maxDim;
-          }
-        }
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-          reject(new Error('Canvas context unavailable.'));
-          return;
-        }
-        ctx.drawImage(img, 0, 0, width, height);
-        let quality = 0.82;
-        let dataUrl = canvas.toDataURL('image/jpeg', quality);
-        while (dataUrl.length > maxBytes && quality > 0.3) {
-          quality -= 0.12;
-          dataUrl = canvas.toDataURL('image/jpeg', quality);
-        }
-        if (dataUrl.length > 280000) {
-          reject(new Error('Image is still too large after compression. Please choose a smaller image.'));
-          return;
-        }
-        resolve(dataUrl);
+        URL.revokeObjectURL(objectUrl);
+        resolve(img);
       };
-      img.src = String(reader.result);
-    };
-    reader.readAsDataURL(file);
-  });
+      img.onerror = () => {
+        URL.revokeObjectURL(objectUrl);
+        // Fallback to FileReader DataURL in case blob URL decoding fails
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error('Could not read the selected image file.'));
+        reader.onload = () => {
+          const fallbackImg = new Image();
+          fallbackImg.onload = () => resolve(fallbackImg);
+          fallbackImg.onerror = () =>
+            reject(new Error('Unsupported or corrupted image file. Try PNG, JPG, or WEBP.'));
+          fallbackImg.src = String(reader.result || '');
+        };
+        reader.readAsDataURL(file);
+      };
+      img.src = objectUrl;
+    });
+
+  const img = await loadImage();
+  const srcW = img.naturalWidth || img.width || 800;
+  const srcH = img.naturalHeight || img.height || 800;
+
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    throw new Error('Canvas context unavailable.');
+  }
+
+  const dimSteps = [900, 720, 560, 420, 320];
+  const qualitySteps = [0.84, 0.7, 0.56, 0.42];
+  let bestDataUrl = '';
+
+  for (const maxDim of dimSteps) {
+    let width = srcW;
+    let height = srcH;
+    if (width > maxDim || height > maxDim) {
+      if (width >= height) {
+        height = Math.max(1, Math.round((height * maxDim) / width));
+        width = maxDim;
+      } else {
+        width = Math.max(1, Math.round((width * maxDim) / height));
+        height = maxDim;
+      }
+    }
+
+    canvas.width = width;
+    canvas.height = height;
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, width, height);
+    ctx.drawImage(img, 0, 0, width, height);
+
+    for (const quality of qualitySteps) {
+      bestDataUrl = canvas.toDataURL('image/jpeg', quality);
+      if (bestDataUrl.length <= maxBytes) {
+        return bestDataUrl;
+      }
+    }
+  }
+
+  if (bestDataUrl && bestDataUrl.length <= 280000) {
+    return bestDataUrl;
+  }
+
+  throw new Error('Image is too large after compression. Please choose a smaller image.');
 }
 
 const CURRENCY_PRICE_SCALE: Record<CurrencyCode, number> = {

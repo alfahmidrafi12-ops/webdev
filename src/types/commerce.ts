@@ -36,6 +36,13 @@ export type StoreFontPair =
 
 export type HeroLayout = 'Split' | 'Cinematic' | 'Minimal' | 'Lookbook' | 'Showcase';
 
+export type StoreArchitecture =
+  | 'AtelierEditorial'
+  | 'TechBlueprint'
+  | 'StreetMagazine'
+  | 'OrganicJournal'
+  | 'BoutiqueGallery';
+
 export type OrderStatus =
   | 'Pending'
   | 'Processing'
@@ -106,6 +113,7 @@ export interface StoreData {
   stylePreset: StylePreset;
   fontPair?: StoreFontPair;
   heroLayout?: HeroLayout;
+  architecture?: StoreArchitecture;
   category: string;
   currency: CurrencyCode;
   features: StoreFeatures;
@@ -158,6 +166,7 @@ export interface OrderData {
   orderNumber: string;
   storeId: string;
   ownerId: string;
+  customerUid?: string;
   customerName: string;
   customerEmail: string;
   customerPhone: string;

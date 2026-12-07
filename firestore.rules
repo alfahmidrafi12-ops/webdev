@@ -226,7 +226,7 @@ service cloud.firestore {
         'postalCode', 'paymentMethod', 'items', 'subtotal', 'shippingFee',
         'total', 'currency', 'status', 'notes', 'createdAt', 'updatedAt'
       ]) && data.keys().hasOnly([
-        'id', 'orderNumber', 'storeId', 'ownerId', 'customerName',
+        'id', 'orderNumber', 'storeId', 'ownerId', 'customerUid', 'customerName',
         'customerEmail', 'customerPhone', 'shippingAddress', 'city',
         'postalCode', 'paymentMethod', 'items', 'subtotal', 'discountAmount',
         'promoCode', 'shippingFee', 'total', 'currency', 'status', 'notes',
@@ -236,6 +236,7 @@ service cloud.firestore {
       data.orderNumber is string && data.orderNumber.size() >= 3 && data.orderNumber.size() <= 30 &&
       isValidId(data.storeId) &&
       isValidId(data.ownerId) &&
+      (!('customerUid' in data) || isValidId(data.customerUid)) &&
       data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 120 &&
       data.customerEmail is string && data.customerEmail.size() >= 3 && data.customerEmail.size() <= 160 &&
       data.customerPhone is string && data.customerPhone.size() >= 3 && data.customerPhone.size() <= 40 &&
@@ -491,17 +492,27 @@ service cloud.firestore {
 
       match /orders/{orderId} {
         allow get: if isValidId(storeId) && isValidId(orderId) && (
-          (isSignedIn() && existing().ownerId == request.auth.uid) || isAdmin()
+          (isSignedIn() && (
+            existing().ownerId == request.auth.uid ||
+            ('customerUid' in existing() && existing().customerUid == request.auth.uid)
+          )) || isAdmin()
         );
-        allow list: if (isSignedIn() && existing().ownerId == request.auth.uid) ||
+        allow list: if (isSignedIn() && (
+            existing().ownerId == request.auth.uid ||
+            ('customerUid' in existing() && existing().customerUid == request.auth.uid)
+          )) ||
           (isVerified() && request.auth.token.email == 'alfahmidrafi2@gmail.com');
-        allow create: if isValidId(storeId) && isValidId(orderId) &&
+        allow create: if isSignedIn() &&
+          isValidId(storeId) && isValidId(orderId) &&
           isValidOrder(incoming()) &&
           incoming().id == orderId &&
           incoming().storeId == storeId &&
+          ('customerUid' in incoming()) &&
+          incoming().customerUid == request.auth.uid &&
           incoming().status == 'Pending' &&
           incoming().createdAt == request.time &&
           incoming().updatedAt == request.time &&
+          isActiveAccount() &&
           exists(/databases/$(database)/documents/stores/$(storeId)) &&
           get(/databases/$(database)/documents/stores/$(storeId)).data.published == true &&
           get(/databases/$(database)/documents/stores/$(storeId)).data.ownerId == incoming().ownerId;
@@ -511,6 +522,9 @@ service cloud.firestore {
           incoming().orderNumber == existing().orderNumber &&
           incoming().storeId == existing().storeId &&
           incoming().ownerId == existing().ownerId &&
+          (!('customerUid' in existing())
+            ? !('customerUid' in incoming())
+            : ('customerUid' in incoming() && incoming().customerUid == existing().customerUid)) &&
           incoming().createdAt == existing().createdAt &&
           incoming().updatedAt == request.time &&
           isActiveAccount() &&
@@ -528,11 +542,13 @@ service cloud.firestore {
       match /orderStatus/{orderNumber} {
         allow get: if isValidId(storeId) && isValidId(orderNumber);
         allow list: if (isSignedIn() && existing().ownerId == request.auth.uid) || isAdmin();
-        allow create: if isValidId(storeId) && isValidId(orderNumber) &&
+        allow create: if isSignedIn() &&
+          isValidId(storeId) && isValidId(orderNumber) &&
           isValidOrderStatusRecord(incoming()) &&
           incoming().storeId == storeId &&
           incoming().status == 'Pending' &&
           incoming().updatedAt == request.time &&
+          isActiveAccount() &&
           exists(/databases/$(database)/documents/stores/$(storeId)) &&
           get(/databases/$(database)/documents/stores/$(storeId)).data.published == true &&
           get(/databases/$(database)/documents/stores/$(storeId)).data.ownerId == incoming().ownerId;

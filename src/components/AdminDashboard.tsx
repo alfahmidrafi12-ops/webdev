@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Check,
@@ -14,13 +14,17 @@ import {
   Package,
   Palette,
   Pencil,
+  Phone,
   Plus,
   Search,
+  ShieldAlert,
+  ShieldCheck,
   ShoppingCart,
   Sparkles,
   Star,
   Tag,
   Trash2,
+  Truck,
   Upload,
   X,
 } from 'lucide-react';
@@ -32,6 +36,7 @@ import {
   OrderStatus,
   ProductData,
   ReviewData,
+  StoreArchitecture,
   StoreData,
   StoreFeatures,
   StoreFontPair,
@@ -46,6 +51,7 @@ import {
   formatMoney,
   HERO_LAYOUT_OPTIONS,
   LOGO_ICON_OPTIONS,
+  STORE_ARCHITECTURE_OPTIONS,
   STUDIO_IMAGE_GALLERY,
   STYLE_PRESETS,
 } from '../lib/storePresets';
@@ -58,6 +64,7 @@ import {
   deleteProductReview,
   deleteStoreWithProducts,
   deleteSubscriber,
+  fetchMerchantOrdersForPhoneLookup,
   getTimestampMillis,
   subscribeToAdminProducts,
   subscribeToCoupons,
@@ -70,19 +77,22 @@ import {
   updateProduct,
   updateStoreDetails,
 } from '../lib/firestoreService';
+import { analyzePhoneRealness } from '../lib/phoneIntelligence';
 import { BrandMark } from './BrandMark';
 import { ProductVisual } from './ProductVisual';
+import { PhoneCourierInspector } from './PhoneCourierInspector';
 import { getDevTabStoreUrl, getStorePublicUrl, ShareDomainModal } from './ShareDomainModal';
 import { downloadStandaloneStorefront } from '../lib/exportStandaloneHtml';
 
 interface AdminDashboardProps {
   storeId: string;
   ownerId: string;
+  ownerStores?: StoreData[];
   onBackToStudio: () => void;
   onOpenStorefront: (slug: string) => void;
 }
 
-type AdminSection = 'overview' | 'products' | 'orders' | 'marketing' | 'branding';
+type AdminSection = 'overview' | 'products' | 'orders' | 'courier' | 'marketing' | 'branding';
 
 const ORDER_STATUSES: OrderStatus[] = [
   'Pending',
@@ -111,6 +121,7 @@ const PIPELINE_BAR_COLOR: Record<OrderStatus, string> = {
 export function AdminDashboard({
   storeId,
   ownerId,
+  ownerStores = [],
   onBackToStudio,
   onOpenStorefront,
 }: AdminDashboardProps) {
@@ -134,6 +145,10 @@ export function AdminDashboard({
   const [orderStatusFilter, setOrderStatusFilter] = useState<OrderStatus | 'All'>('All');
   const [orderSearch, setOrderSearch] = useState('');
   const [selectedOrder, setSelectedOrder] = useState<OrderData | null>(null);
+
+  const [lookupPhone, setLookupPhone] = useState('');
+  const [networkOrders, setNetworkOrders] = useState<OrderData[] | null>(null);
+  const [loadingMultiStore, setLoadingMultiStore] = useState(false);
 
   const [newCouponCode, setNewCouponCode] = useState('');
   const [newCouponType, setNewCouponType] = useState<'percent' | 'fixed'>('percent');
@@ -238,10 +253,67 @@ export function AdminDashboard({
         !q ||
         o.orderNumber.toLowerCase().includes(q) ||
         o.customerName.toLowerCase().includes(q) ||
-        o.customerEmail.toLowerCase().includes(q);
+        o.customerEmail.toLowerCase().includes(q) ||
+        o.customerPhone.toLowerCase().includes(q);
       return matchesStatus && matchesSearch;
     });
   }, [orders, orderStatusFilter, orderSearch]);
+
+  const storeNameMap = useMemo(() => {
+    const map: Record<string, string> = {};
+    ownerStores.forEach((s) => {
+      map[s.id] = s.brandName;
+    });
+    if (store) {
+      map[store.id] = store.brandName;
+    }
+    return map;
+  }, [ownerStores, store]);
+
+  const activeInspectionOrders = useMemo(() => {
+    if (!networkOrders) return orders;
+    const seen = new Set<string>();
+    const merged: OrderData[] = [];
+    // Prioritize live orders for the active store, then add other store orders
+    orders.forEach((o) => {
+      seen.add(`${o.storeId}:${o.id}`);
+      merged.push(o);
+    });
+    networkOrders.forEach((o) => {
+      const key = `${o.storeId}:${o.id}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        merged.push(o);
+      }
+    });
+    return merged;
+  }, [networkOrders, orders]);
+
+  const recentCustomerPhones = useMemo(() => {
+    const seen = new Set<string>();
+    const list: Array<{ phone: string; name: string }> = [];
+    for (const o of orders) {
+      const p = o.customerPhone.trim();
+      if (!p || seen.has(p)) continue;
+      seen.add(p);
+      list.push({ phone: p, name: o.customerName });
+      if (list.length >= 6) break;
+    }
+    return list;
+  }, [orders]);
+
+  const handleLoadMultiStoreOrders = async () => {
+    setLoadingMultiStore(true);
+    try {
+      const knownIds = Array.from(new Set([storeId, ...ownerStores.map((s) => s.id)]));
+      const allOrders = await fetchMerchantOrdersForPhoneLookup(ownerId, knownIds);
+      setNetworkOrders(allOrders);
+    } catch (err) {
+      setActionError(formatAppError(err, 'Could not scan other stores.'));
+    } finally {
+      setLoadingMultiStore(false);
+    }
+  };
 
   const handleCopyStoreLink = async () => {
     if (!store) return;
@@ -506,6 +578,7 @@ export function AdminDashboard({
             ['overview', 'Overview', LayoutDashboard],
             ['products', `Products (${products.length})`, Package],
             ['orders', `Orders (${orders.length})`, ShoppingCart],
+            ['courier', 'Phone & Courier', ShieldCheck],
             ['marketing', `Promos & Audience (${coupons.length})`, Tag],
             ['branding', 'Theme & Settings', Palette],
           ] as const
@@ -1000,35 +1073,49 @@ export function AdminDashboard({
                 </div>
               ) : (
                 <div className="divide-y divide-[#F0EEE9]">
-                  {filteredOrders.map((ord) => (
-                    <button
-                      key={ord.id}
-                      type="button"
-                      onClick={() => setSelectedOrder(ord)}
-                      className={`w-full px-5 py-3.5 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer ${
-                        selectedOrder?.id === ord.id
-                          ? 'bg-[#F2F0EA]'
-                          : 'hover:bg-[#FAF9F6]'
-                      }`}
-                    >
-                      <div className="min-w-0">
-                        <p className="font-mono-tabular text-xs font-semibold text-[#121417]">
-                          {ord.orderNumber}
-                        </p>
-                        <p className="text-xs text-[#64686E] truncate mt-0.5">
-                          {ord.customerName} · {ord.paymentMethod}
-                        </p>
-                      </div>
-                      <div className="flex items-center gap-3 shrink-0">
-                        <span className={`px-2 py-0.5 text-xs font-medium rounded border ${STATUS_STYLE[ord.status]}`}>
-                          {ord.status}
-                        </span>
-                        <span className="font-mono-tabular text-xs font-semibold text-[#121417]">
-                          {formatMoney(ord.total, store.currency)}
-                        </span>
-                      </div>
-                    </button>
-                  ))}
+                  {filteredOrders.map((ord) => {
+                    const phoneCheck = analyzePhoneRealness(ord.customerPhone);
+                    return (
+                      <button
+                        key={ord.id}
+                        type="button"
+                        onClick={() => setSelectedOrder(ord)}
+                        className={`w-full px-5 py-3.5 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer ${
+                          selectedOrder?.id === ord.id
+                            ? 'bg-[#F2F0EA]'
+                            : 'hover:bg-[#FAF9F6]'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <p className="font-mono-tabular text-xs font-semibold text-[#121417]">
+                              {ord.orderNumber}
+                            </p>
+                            {!phoneCheck.isLikelyReal && (
+                              <span
+                                className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-semibold rounded bg-rose-50 text-rose-700 border border-rose-200"
+                                title={phoneCheck.flags[0] || 'Suspicious phone number'}
+                              >
+                                <ShieldAlert className="w-2.5 h-2.5" />
+                                <span>Flagged #</span>
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-xs text-[#64686E] truncate mt-0.5">
+                            {ord.customerName} · {ord.customerPhone} · {ord.paymentMethod}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-3 shrink-0">
+                          <span className={`px-2 py-0.5 text-xs font-medium rounded border ${STATUS_STYLE[ord.status]}`}>
+                            {ord.status}
+                          </span>
+                          <span className="font-mono-tabular text-xs font-semibold text-[#121417]">
+                            {formatMoney(ord.total, store.currency)}
+                          </span>
+                        </div>
+                      </button>
+                    );
+                  })}
                 </div>
               )}
             </div>
@@ -1110,6 +1197,23 @@ export function AdminDashboard({
                         )}
                       </div>
 
+                      <div className="border-t border-[#F0EEE9] pt-4">
+                        <PhoneCourierInspector
+                          compact
+                          phone={liveOrder.customerPhone}
+                          orders={activeInspectionOrders}
+                          storeNameMap={storeNameMap}
+                          currency={store.currency}
+                          multiStoreLoaded={Boolean(networkOrders)}
+                          loadingMultiStore={loadingMultiStore}
+                          onLoadMultiStore={handleLoadMultiStoreOrders}
+                          onOpenCourierTab={(phone) => {
+                            setLookupPhone(phone);
+                            setSection('courier');
+                          }}
+                        />
+                      </div>
+
                       <div className="border-t border-[#F0EEE9] pt-4 space-y-2 text-xs">
                         <p className="font-semibold text-[#121417]">Line Items</p>
                         {liveOrder.items.map((item, idx) => (
@@ -1141,6 +1245,88 @@ export function AdminDashboard({
               )}
             </div>
           </div>
+        </div>
+      )}
+
+      {section === 'courier' && (
+        <div className="space-y-5">
+          <div className="bg-white border border-[#E4E2DC] rounded-2xl p-5 sm:p-6 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h3 className="text-base font-semibold text-[#121417] flex items-center gap-2">
+                  <Truck className="w-4 h-4 text-[#121417]" />
+                  <span>Phone Authenticity &amp; Courier Success Rate Checker</span>
+                </h3>
+                <p className="text-xs text-[#64686E] mt-1">
+                  Detect fake or synthetic numbers (repeated digits, sequences, invalid prefixes) and
+                  verify delivery success rate across your stores &amp; courier services before shipping.
+                </p>
+              </div>
+              {!networkOrders && (
+                <button
+                  type="button"
+                  disabled={loadingMultiStore}
+                  onClick={handleLoadMultiStoreOrders}
+                  className="min-h-[40px] inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-[#121417] bg-[#F6F5F1] border border-[#E4E2DC] rounded-xl hover:bg-[#ECEAE4] shrink-0 cursor-pointer disabled:opacity-50"
+                >
+                  <ShieldCheck className="w-4 h-4" />
+                  <span>{loadingMultiStore ? 'Scanning Stores...' : 'Scan All My Stores'}</span>
+                </button>
+              )}
+            </div>
+
+            <div className="flex flex-col sm:flex-row gap-2.5">
+              <div className="relative flex-1">
+                <Phone className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="tel"
+                  value={lookupPhone}
+                  onChange={(e) => setLookupPhone(e.target.value)}
+                  placeholder="Enter customer phone (e.g. 01712345678, +88018..., +1415...)"
+                  className="w-full min-h-[44px] pl-10 pr-4 py-2 text-sm bg-[#FAF9F6] focus:bg-white border border-[#E4E2DC] rounded-xl font-mono-tabular focus:outline-none"
+                />
+              </div>
+              {lookupPhone && (
+                <button
+                  type="button"
+                  onClick={() => setLookupPhone('')}
+                  className="min-h-[44px] px-4 py-2 text-xs font-medium text-[#52565C] bg-white border border-[#E4E2DC] rounded-xl hover:bg-[#FAF9F6] cursor-pointer"
+                >
+                  Clear
+                </button>
+              )}
+            </div>
+
+            {recentCustomerPhones.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-[11px] font-medium text-[#64686E]">Recent orders:</span>
+                {recentCustomerPhones.map((item) => (
+                  <button
+                    key={item.phone}
+                    type="button"
+                    onClick={() => setLookupPhone(item.phone)}
+                    className={`min-h-[30px] px-2.5 py-1 text-[11px] font-mono-tabular rounded-lg border transition-colors cursor-pointer ${
+                      lookupPhone === item.phone
+                        ? 'bg-[#0D1016] text-white border-[#0D1016]'
+                        : 'bg-[#FAF9F6] text-[#121417] border-[#E4E2DC] hover:bg-[#F0EEE9]'
+                    }`}
+                  >
+                    {item.phone} · <span className="font-sans">{item.name}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <PhoneCourierInspector
+            phone={lookupPhone}
+            orders={activeInspectionOrders}
+            storeNameMap={storeNameMap}
+            currency={store.currency}
+            multiStoreLoaded={Boolean(networkOrders)}
+            loadingMultiStore={loadingMultiStore}
+            onLoadMultiStore={handleLoadMultiStoreOrders}
+          />
         </div>
       )}
 
@@ -1408,6 +1594,9 @@ function StoreBrandingEditor({
   const [heroLayout, setHeroLayout] = useState<HeroLayout>(
     store.heroLayout || STYLE_PRESETS[store.stylePreset]?.defaultHeroLayout || 'Split'
   );
+  const [architecture, setArchitecture] = useState<StoreArchitecture>(
+    store.architecture || STYLE_PRESETS[store.stylePreset]?.defaultArchitecture || 'AtelierEditorial'
+  );
   const [logoType, setLogoType] = useState<'icon' | 'image'>(store.logoType);
   const [logoIcon, setLogoIcon] = useState(store.logoIcon);
   const [logoUrl, setLogoUrl] = useState(store.logoUrl);
@@ -1430,7 +1619,9 @@ function StoreBrandingEditor({
 
   const handleLogoFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
+    setErrorMsg('');
     try {
       const compressed = await compressImageFileToDataUrl(file, 160000);
       setLogoUrl(compressed);
@@ -1464,6 +1655,7 @@ function StoreBrandingEditor({
         stylePreset,
         fontPair,
         heroLayout,
+        architecture,
         accentColor,
         logoType,
         logoIcon,
@@ -1554,6 +1746,7 @@ function StoreBrandingEditor({
               setStylePreset(nextPreset);
               setFontPair(STYLE_PRESETS[nextPreset].defaultFontPair);
               setHeroLayout(STYLE_PRESETS[nextPreset].defaultHeroLayout);
+              setArchitecture(STYLE_PRESETS[nextPreset].defaultArchitecture);
             }}
             className="w-full min-h-[44px] px-3 py-2 text-sm border border-[#E4E2DC] rounded-xl bg-[#FAF9F6] focus:bg-white"
           >
@@ -1565,22 +1758,33 @@ function StoreBrandingEditor({
           </select>
         </div>
         <div>
-          <label className="block text-xs font-medium text-slate-700 mb-1.5">Typography Pairing</label>
+          <label className="block text-xs font-medium text-slate-700 mb-1.5">Design Architecture</label>
           <select
-            value={fontPair}
-            onChange={(e) => setFontPair(e.target.value as StoreFontPair)}
+            value={architecture}
+            onChange={(e) => setArchitecture(e.target.value as StoreArchitecture)}
             className="w-full min-h-[44px] px-3 py-2 text-sm border border-[#E4E2DC] rounded-xl bg-[#FAF9F6] focus:bg-white"
           >
-            {(Object.keys(FONT_PAIR_OPTIONS) as StoreFontPair[]).map((fp) => (
-              <option key={fp} value={fp}>
-                {FONT_PAIR_OPTIONS[fp].label} ({FONT_PAIR_OPTIONS[fp].fontNames})
+            {(Object.keys(STORE_ARCHITECTURE_OPTIONS) as StoreArchitecture[]).map((archKey) => (
+              <option key={archKey} value={archKey}>
+                {STORE_ARCHITECTURE_OPTIONS[archKey].label}
               </option>
             ))}
           </select>
         </div>
         <div>
-          <label className="block text-xs font-medium text-slate-700 mb-1.5">Hero Layout &amp; Currency</label>
+          <label className="block text-xs font-medium text-slate-700 mb-1.5">Typography &amp; Hero</label>
           <div className="grid grid-cols-2 gap-2">
+            <select
+              value={fontPair}
+              onChange={(e) => setFontPair(e.target.value as StoreFontPair)}
+              className="w-full min-h-[44px] px-2.5 py-2 text-xs border border-[#E4E2DC] rounded-xl bg-[#FAF9F6] focus:bg-white"
+            >
+              {(Object.keys(FONT_PAIR_OPTIONS) as StoreFontPair[]).map((fp) => (
+                <option key={fp} value={fp}>
+                  {FONT_PAIR_OPTIONS[fp].label}
+                </option>
+              ))}
+            </select>
             <select
               value={heroLayout}
               onChange={(e) => setHeroLayout(e.target.value as HeroLayout)}
@@ -1588,21 +1792,36 @@ function StoreBrandingEditor({
             >
               {HERO_LAYOUT_OPTIONS.map((hl) => (
                 <option key={hl.id} value={hl.id}>
-                  {hl.label}
+                  {hl.label.split(' ')[0]}
                 </option>
               ))}
             </select>
-            <select
-              value={currency}
-              onChange={(e) => setCurrency(e.target.value as CurrencyCode)}
-              className="w-full min-h-[44px] px-2.5 py-2 text-xs border border-[#E4E2DC] rounded-xl bg-[#FAF9F6] focus:bg-white"
-            >
-              {CURRENCY_OPTIONS.map((c) => (
-                <option key={c.code} value={c.code}>
-                  {c.code}
-                </option>
-              ))}
-            </select>
+          </div>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div>
+          <label className="block text-xs font-medium text-slate-700 mb-1.5">Store Currency</label>
+          <select
+            value={currency}
+            onChange={(e) => setCurrency(e.target.value as CurrencyCode)}
+            className="w-full min-h-[44px] px-3 py-2 text-sm border border-[#E4E2DC] rounded-xl bg-[#FAF9F6] focus:bg-white"
+          >
+            {CURRENCY_OPTIONS.map((c) => (
+              <option key={c.code} value={c.code}>
+                {c.label}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="sm:col-span-1 lg:col-span-3">
+          <label className="block text-xs font-medium text-slate-700 mb-1.5">Architecture Note</label>
+          <div className="min-h-[44px] px-3.5 py-2 text-xs text-[#64686E] border border-[#E4E2DC] rounded-xl bg-[#FAF9F6] flex items-center justify-between gap-3">
+            <span>{STORE_ARCHITECTURE_OPTIONS[architecture].tagline}</span>
+            <span className="font-mono-tabular text-[#121417] shrink-0">
+              {STORE_ARCHITECTURE_OPTIONS[architecture].cardAspect}
+            </span>
           </div>
         </div>
       </div>
@@ -1875,17 +2094,26 @@ function ProductEditorModal({
   const [featured, setFeatured] = useState(existingProduct?.featured ?? false);
   const [badgeText, setBadgeText] = useState(existingProduct?.badgeText || '');
   const [saving, setSaving] = useState(false);
+  const [uploadingImage, setUploadingImage] = useState(false);
+  const [uploadedFileName, setUploadedFileName] = useState('');
   const [enhancing, setEnhancing] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
+    setErrorMsg('');
+    setUploadingImage(true);
     try {
       const compressed = await compressImageFileToDataUrl(file, 180000);
       setImageUrl(compressed);
+      setUploadedFileName(file.name);
     } catch (err) {
       setErrorMsg(formatAppError(err, 'Image upload failed.'));
+    } finally {
+      setUploadingImage(false);
     }
   };
 
@@ -2134,13 +2362,73 @@ function ProductEditorModal({
           </div>
 
           <div className="border-t border-[#F0EEE9] pt-4 space-y-3">
-            <div className="flex items-center justify-between">
-              <label className="text-xs font-medium text-slate-700">Product Image</label>
-              <label className="min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 border border-[#E4E2DC] rounded-xl hover:bg-[#FAF9F6] cursor-pointer">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <label className="block text-xs font-medium text-slate-700">Product Image</label>
+                <p className="text-[11px] text-[#64686E]">
+                  Upload a photo from your device or choose a studio preset below
+                </p>
+              </div>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                onChange={handleImageUpload}
+                className="hidden"
+              />
+              <button
+                type="button"
+                disabled={uploadingImage}
+                onClick={() => fileInputRef.current?.click()}
+                className="min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#121417] bg-[#FAF9F6] border border-[#E4E2DC] rounded-xl hover:bg-[#F2F0EA] disabled:opacity-50 shrink-0 cursor-pointer"
+              >
                 <Upload className="w-3.5 h-3.5" />
-                <span>Upload Image</span>
-                <input type="file" accept="image/*" onChange={handleImageUpload} className="sr-only" />
-              </label>
+                <span>{uploadingImage ? 'Processing...' : 'Choose File'}</span>
+              </button>
+            </div>
+
+            {/* Active Selected / Uploaded Image Preview */}
+            <div className="flex items-center gap-3.5 p-2.5 rounded-xl border border-[#E4E2DC] bg-[#FAF9F6]">
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="w-24 aspect-[4/3] rounded-lg overflow-hidden border border-[#E4E2DC] bg-white shrink-0 cursor-pointer hover:opacity-90"
+                title="Click to upload a product image file"
+              >
+                <img
+                  src={imageUrl}
+                  alt={name || 'Selected product image'}
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-cover"
+                />
+              </button>
+              <div className="min-w-0 flex-1 space-y-1">
+                <p className="text-xs font-semibold text-[#121417] truncate">
+                  {imageUrl.startsWith('data:image/')
+                    ? uploadedFileName
+                      ? `Uploaded: ${uploadedFileName}`
+                      : 'Custom uploaded product image'
+                    : STUDIO_IMAGE_GALLERY.find((g) => g.url === imageUrl)?.label ||
+                      'Current product image'}
+                </p>
+                <p className="text-[11px] text-[#64686E]">
+                  {imageUrl.startsWith('data:image/')
+                    ? 'Compressed & ready to save to your storefront'
+                    : 'Click the preview or "Choose File" to upload your own photo'}
+                </p>
+              </div>
+              {imageUrl.startsWith('data:image/') && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setImageUrl(STUDIO_IMAGE_GALLERY[0].url);
+                    setUploadedFileName('');
+                  }}
+                  className="min-h-[32px] px-2.5 py-1 text-[11px] font-medium text-slate-600 border border-[#E4E2DC] bg-white rounded-lg hover:bg-slate-50 shrink-0 cursor-pointer"
+                >
+                  Reset
+                </button>
+              )}
             </div>
 
             <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
@@ -2148,7 +2436,10 @@ function ProductEditorModal({
                 <button
                   key={asset.url}
                   type="button"
-                  onClick={() => setImageUrl(asset.url)}
+                  onClick={() => {
+                    setImageUrl(asset.url);
+                    setUploadedFileName('');
+                  }}
                   className={`aspect-[4/3] rounded-xl overflow-hidden border-2 cursor-pointer ${
                     imageUrl === asset.url ? 'border-[#0D1016]' : 'border-transparent'
                   }`}

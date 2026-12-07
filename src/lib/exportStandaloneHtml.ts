@@ -1,6 +1,6 @@
 import firebaseConfig from '../../firebase-applet-config.json';
-import { ProductData, StoreData } from '../types/commerce';
-import { getContrastTextColor } from './storePresets';
+import { ProductData, StoreArchitecture, StoreData } from '../types/commerce';
+import { getContrastTextColor, resolveStoreTheme } from './storePresets';
 
 function escapeHtml(raw: string): string {
   return String(raw || '')
@@ -177,7 +177,7 @@ function getStandalonePalette(
         cardBg: '#FFFFFF',
         textPrimary: '#09090B',
         textMuted: '#52525B',
-        border: 'rgba(24,24,27,0.2)',
+        border: '#D4D4D8',
         radius: '2px',
         btnRadius: '2px',
         headingFont: customFont?.heading || "'Bebas Neue', Impact, sans-serif",
@@ -205,7 +205,7 @@ function getStandalonePalette(
         cardBg: '#FFFFFF',
         textPrimary: '#0B1220',
         textMuted: '#4B5565',
-        border: 'rgba(11,18,32,0.2)',
+        border: '#CBD5E1',
         radius: '2px',
         btnRadius: '2px',
         headingFont: customFont?.heading || "'Space Grotesk', system-ui, sans-serif",
@@ -272,6 +272,21 @@ function getStandalonePalette(
   }
 }
 
+function getCardAspectCss(arch: StoreArchitecture): string {
+  switch (arch) {
+    case 'TechBlueprint':
+      return '4 / 3';
+    case 'StreetMagazine':
+      return '1 / 1';
+    case 'OrganicJournal':
+      return '4 / 5';
+    case 'AtelierEditorial':
+    case 'BoutiqueGallery':
+    default:
+      return '3 / 4';
+  }
+}
+
 export async function buildStandaloneStorefrontHtml(
   store: StoreData,
   products: ProductData[]
@@ -300,6 +315,12 @@ export async function buildStandaloneStorefrontHtml(
     ),
   ]);
 
+  const resolvedTheme = resolveStoreTheme(
+    store.stylePreset,
+    store.fontPair,
+    store.heroLayout,
+    store.architecture
+  );
   const palette = getStandalonePalette(store.stylePreset, store.fontPair);
   const accentText = getContrastTextColor(store.accentColor);
   const freeShippingThreshold =
@@ -321,6 +342,8 @@ export async function buildStandaloneStorefrontHtml(
       accentColor: store.accentColor,
       accentText,
       stylePreset: store.stylePreset,
+      heroLayout: resolvedTheme.activeHeroLayout,
+      architecture: resolvedTheme.activeArchitecture,
       category: store.category,
       currency: store.currency,
       features: store.features,
@@ -338,6 +361,7 @@ export async function buildStandaloneStorefrontHtml(
     products: inlinedProducts,
     firebaseConfig: {
       apiKey: firebaseConfig.apiKey,
+      authDomain: firebaseConfig.authDomain,
       projectId: firebaseConfig.projectId,
       appId: firebaseConfig.appId,
       firestoreDatabaseId: firebaseConfig.firestoreDatabaseId,
@@ -346,6 +370,7 @@ export async function buildStandaloneStorefrontHtml(
 
   const brandSafe = escapeHtml(store.brandName);
   const taglineSafe = escapeHtml(store.tagline);
+  const cardAspectCss = getCardAspectCss(resolvedTheme.activeArchitecture);
 
   return `<!doctype html>
 <html lang="en">
@@ -371,6 +396,7 @@ export async function buildStandaloneStorefrontHtml(
       --btn-radius: ${palette.btnRadius};
       --font-head: ${palette.headingFont};
       --font-body: ${palette.bodyFont};
+      --card-aspect: ${cardAspectCss};
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html { scroll-behavior: smooth; }
@@ -380,10 +406,14 @@ export async function buildStandaloneStorefrontHtml(
       font-family: var(--font-body);
       line-height: 1.5;
       -webkit-font-smoothing: antialiased;
+      padding-bottom: 64px;
+    }
+    @media (min-width: 781px) {
+      body { padding-bottom: 0; }
     }
     img { display: block; max-width: 100%; }
     button, input, select { font: inherit; color: inherit; }
-    .container { max-width: 1240px; margin: 0 auto; padding: 0 20px; }
+    .container { max-width: 1260px; margin: 0 auto; padding: 0 20px; }
     .heading { font-family: var(--font-head); letter-spacing: -0.02em; }
     .mono { font-family: 'JetBrains Mono', monospace; font-variant-numeric: tabular-nums; }
     .announcement {
@@ -392,14 +422,14 @@ export async function buildStandaloneStorefrontHtml(
       text-align: center;
       padding: 8px 16px;
       font-size: 12px;
-      font-weight: 500;
+      font-weight: 600;
+      letter-spacing: 0.04em;
     }
     header {
       position: sticky;
       top: 0;
       z-index: 40;
-      background: color-mix(in srgb, var(--bg) 92%, transparent);
-      backdrop-filter: blur(12px);
+      background: var(--bg);
       border-bottom: 1px solid var(--border);
     }
     .nav-bar {
@@ -407,16 +437,21 @@ export async function buildStandaloneStorefrontHtml(
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 16px;
+      gap: 12px;
+    }
+    .nav-bar.centered {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
     }
     .brand-link {
-      display: flex;
+      display: inline-flex;
       align-items: center;
       gap: 10px;
       text-decoration: none;
       color: var(--text);
-      font-weight: 600;
+      font-weight: 700;
       font-size: 18px;
+      min-width: 0;
     }
     .brand-badge {
       width: 34px;
@@ -432,49 +467,150 @@ export async function buildStandaloneStorefrontHtml(
       flex-shrink: 0;
     }
     .brand-badge img { width: 100%; height: 100%; object-fit: cover; }
-    .nav-links { display: flex; gap: 24px; font-size: 13px; color: var(--muted); }
-    .nav-links a { text-decoration: none; color: inherit; }
+    .nav-links { display: flex; gap: 22px; font-size: 12px; color: var(--muted); font-weight: 500; }
+    .nav-links a { text-decoration: none; color: inherit; white-space: nowrap; }
     .nav-links a:hover { color: var(--text); }
-    .nav-actions { display: flex; align-items: center; gap: 10px; }
+    .nav-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: nowrap; }
+    .nav-cmd-search {
+      flex: 1;
+      max-width: 340px;
+      min-height: 36px;
+      padding: 6px 12px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      border-radius: var(--btn-radius);
+      font-size: 12px;
+      outline: none;
+    }
+    .sub-ribbon {
+      border-top: 1px solid var(--border);
+      background: var(--surface);
+      display: flex;
+      gap: 18px;
+      overflow-x: auto;
+      padding: 8px 20px;
+      font-size: 11px;
+      color: var(--muted);
+    }
+    .sub-ribbon button {
+      background: transparent;
+      border: none;
+      cursor: pointer;
+      white-space: nowrap;
+      font-weight: 600;
+    }
+    .sub-ribbon button.active { color: var(--text); text-decoration: underline; text-underline-offset: 4px; }
     .btn {
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      gap: 8px;
-      min-height: 40px;
-      padding: 8px 16px;
+      gap: 6px;
+      min-height: 38px;
+      padding: 7px 14px;
       border-radius: var(--btn-radius);
       border: 1px solid var(--border);
       background: var(--card);
       cursor: pointer;
-      font-size: 13px;
+      font-size: 12px;
       font-weight: 600;
       transition: transform 0.16s ease, opacity 0.16s ease;
+      white-space: nowrap;
     }
     .btn:hover { opacity: 0.9; }
-    .btn:active { transform: scale(0.98); }
+    .btn:active { transform: scale(0.97); }
     .btn-accent {
       background: var(--accent);
       color: var(--accent-text);
       border-color: transparent;
     }
+    .account-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 999px;
+      background: #10b981;
+      display: none;
+    }
+    .account-dot.on { display: inline-block; }
+    .wish-count {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 18px;
+      height: 18px;
+      padding: 0 5px;
+      border-radius: 999px;
+      font-size: 10px;
+      font-weight: 700;
+      background: var(--surface);
+      color: var(--text);
+    }
+    .wish-count.active {
+      background: #e11d48;
+      color: #ffffff;
+    }
+    @keyframes heartPop {
+      0% { transform: scale(1); }
+      35% { transform: scale(1.42); }
+      65% { transform: scale(0.88); }
+      100% { transform: scale(1); }
+    }
+    .pop-anim { animation: heartPop 0.38s cubic-bezier(0.16, 1, 0.3, 1); }
+
+    /* Hero Layouts */
     .hero {
-      padding: 40px 0 32px;
+      padding: 36px 0;
       border-bottom: 1px solid var(--border);
     }
-    .hero-grid {
+    .hero-split {
       display: grid;
       grid-template-columns: 1.05fr 0.95fr;
       gap: 36px;
       align-items: center;
     }
+    .hero-minimal {
+      text-align: center;
+      max-width: 880px;
+      margin: 0 auto;
+    }
+    .hero-cinematic {
+      position: relative;
+      border-radius: var(--radius);
+      overflow: hidden;
+      min-height: 440px;
+      display: flex;
+      align-items: flex-end;
+      border: 1px solid var(--border);
+      background: #0b0d12;
+    }
+    .hero-cinematic img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      opacity: 0.85;
+    }
+    .hero-cinematic::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(to top, rgba(0,0,0,0.82) 8%, rgba(0,0,0,0.28) 55%, rgba(0,0,0,0.12));
+    }
+    .hero-cinematic-inner {
+      position: relative;
+      z-index: 2;
+      padding: 36px;
+      color: #ffffff;
+      max-width: 680px;
+    }
     .hero h1 {
       font-family: var(--font-head);
-      font-size: clamp(2.2rem, 5vw, 3.8rem);
-      line-height: 1.05;
+      font-size: clamp(2.1rem, 4.8vw, 3.7rem);
+      line-height: 1.04;
       margin-bottom: 14px;
     }
-    .hero p { color: var(--muted); font-size: 15px; max-width: 520px; margin-bottom: 24px; }
+    .hero-sub { color: var(--muted); font-size: 15px; max-width: 520px; margin-bottom: 22px; }
+    .hero-cinematic-inner .hero-sub { color: rgba(255,255,255,0.84); }
     .hero-media {
       border-radius: var(--radius);
       overflow: hidden;
@@ -483,6 +619,25 @@ export async function buildStandaloneStorefrontHtml(
       background: var(--surface);
     }
     .hero-media img { width: 100%; height: 100%; object-fit: cover; }
+
+    /* Distinct Sub-Hero Architecture Strips */
+    .arch-strip {
+      border-bottom: 1px solid var(--border);
+      background: var(--surface);
+    }
+    .arch-cols-4 {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      border-left: 1px solid var(--border);
+    }
+    .arch-cols-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .arch-cell {
+      padding: 14px 16px;
+      border-right: 1px solid var(--border);
+    }
     .marquee-wrap {
       overflow: hidden;
       border-bottom: 1px solid var(--border);
@@ -500,6 +655,7 @@ export async function buildStandaloneStorefrontHtml(
       animation: marquee 28s linear infinite;
     }
     @keyframes marquee { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+
     .section { padding: 48px 0; }
     .toolbar {
       display: flex;
@@ -531,8 +687,20 @@ export async function buildStandaloneStorefrontHtml(
       border: 1px solid var(--border);
       border-radius: var(--btn-radius);
       background: var(--card);
+      color: var(--text);
       font-size: 13px;
       outline: none;
+    }
+
+    /* Catalog Grids & Card Anatomies */
+    .flagship-drop {
+      display: grid;
+      grid-template-columns: 1.05fr 0.95fr;
+      border: 2px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+      background: var(--card);
+      margin-bottom: 24px;
     }
     .grid {
       display: grid;
@@ -549,7 +717,29 @@ export async function buildStandaloneStorefrontHtml(
       transition: transform 0.2s ease, box-shadow 0.2s ease;
     }
     .card:hover { transform: translateY(-3px); box-shadow: 0 12px 28px rgba(0,0,0,0.08); }
-    .card-img { aspect-ratio: 4/3; overflow: hidden; background: var(--surface); position: relative; cursor: pointer; }
+    .card-spec-bar {
+      padding: 8px 12px;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 10px;
+      color: var(--muted);
+    }
+    .card-img-wrap { position: relative; }
+    .card-img-wrap.organic-inset { padding: 12px 12px 0 12px; }
+    .card-img {
+      aspect-ratio: var(--card-aspect);
+      overflow: hidden;
+      background: var(--surface);
+      position: relative;
+      cursor: pointer;
+    }
+    .card-img-wrap.organic-inset .card-img {
+      border-radius: calc(var(--radius) * 0.8);
+      border: 1px solid var(--border);
+    }
     .card-img img { width: 100%; height: 100%; object-fit: cover; transition: transform 0.35s ease; }
     .card:hover .card-img img { transform: scale(1.04); }
     .badge {
@@ -565,30 +755,66 @@ export async function buildStandaloneStorefrontHtml(
       background: var(--accent);
       color: var(--accent-text);
     }
-    .card-body { padding: 16px; display: flex; flex-direction: column; flex: 1; gap: 8px; }
+    .card-wish {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      width: 34px;
+      height: 34px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.14);
+      z-index: 3;
+    }
+    .card-wish.saved { color: #e11d48; border-color: rgba(225,29,72,0.4); }
+    .card-body { padding: 16px; display: flex; flex-direction: column; flex: 1; gap: 7px; }
+    .card-body.centered { text-align: center; align-items: center; }
     .card-cat { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; }
     .card-title { font-size: 15px; font-weight: 600; cursor: pointer; }
     .card-desc { font-size: 12px; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; flex: 1; }
-    .card-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-top: 8px; border-top: 1px solid var(--border); }
+    .card-foot { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-top: 8px; border-top: 1px solid var(--border); }
+    .card-body.centered .card-foot { flex-direction: column; gap: 8px; }
     .price { font-size: 15px; font-weight: 700; }
     .compare { font-size: 12px; color: var(--muted); text-decoration: line-through; margin-left: 6px; }
+
+    /* Story Variants */
     .story {
       background: var(--surface);
       border-top: 1px solid var(--border);
       border-bottom: 1px solid var(--border);
-      padding: 48px 0;
+      padding: 52px 0;
+    }
+    .story.street-poster {
+      background: var(--accent);
+      color: var(--accent-text);
+    }
+    .story-split {
+      display: grid;
+      grid-template-columns: 1fr 1.1fr;
+      gap: 32px;
+      align-items: center;
     }
     .story-inner { max-width: 720px; margin: 0 auto; text-align: center; }
-    .story-inner h2 { font-family: var(--font-head); font-size: 2rem; margin-bottom: 12px; }
-    .story-inner p { color: var(--muted); font-size: 15px; }
+    .story h2 { font-family: var(--font-head); font-size: clamp(1.7rem, 3.5vw, 2.4rem); margin-bottom: 12px; line-height: 1.1; }
+    .story p { color: var(--muted); font-size: 15px; }
+    .story.street-poster p { color: inherit; opacity: 0.9; }
+
     footer { padding: 40px 0; font-size: 12px; color: var(--muted); border-top: 1px solid var(--border); }
     .footer-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 24px; margin-bottom: 24px; }
     .footer-title { font-weight: 700; color: var(--text); margin-bottom: 10px; text-transform: uppercase; font-size: 11px; letter-spacing: 0.08em; }
+    .footer-center { text-align: center; max-width: 600px; margin: 0 auto 24px; }
+
     .backdrop {
       position: fixed;
       inset: 0;
       z-index: 60;
-      background: rgba(0,0,0,0.55);
+      background: rgba(0,0,0,0.58);
       backdrop-filter: blur(3px);
       display: none;
       align-items: center;
@@ -619,67 +845,110 @@ export async function buildStandaloneStorefrontHtml(
       flex-direction: column;
     }
     .drawer-head { padding: 16px 20px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; }
+    .drawer-tabs { display: grid; grid-template-columns: 1fr 1fr; border-bottom: 1px solid var(--border); }
+    .drawer-tab {
+      padding: 10px;
+      font-size: 12px;
+      font-weight: 600;
+      background: transparent;
+      border: none;
+      border-bottom: 2px solid transparent;
+      color: var(--muted);
+      cursor: pointer;
+    }
+    .drawer-tab.active { color: var(--text); border-bottom-color: var(--accent); }
     .drawer-body { padding: 20px; flex: 1; overflow-y: auto; }
     .drawer-foot { padding: 16px 20px; border-top: 1px solid var(--border); }
     .progress-bar { height: 6px; background: var(--border); border-radius: 999px; overflow: hidden; margin-top: 6px; }
     .progress-fill { height: 100%; background: var(--accent); transition: width 0.25s ease; }
     .field { margin-bottom: 12px; }
     .field label { display: block; font-size: 11px; color: var(--muted); margin-bottom: 4px; font-weight: 600; }
-    .field input { width: 100%; min-height: 38px; padding: 7px 10px; border: 1px solid var(--border); border-radius: var(--btn-radius); background: var(--bg); font-size: 13px; }
+    .field input { width: 100%; min-height: 38px; padding: 7px 10px; border: 1px solid var(--border); border-radius: var(--btn-radius); background: var(--bg); color: var(--text); font-size: 13px; }
     .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+    .mobile-dock {
+      display: none;
+      position: fixed;
+      bottom: 0; left: 0; right: 0;
+      z-index: 45;
+      height: 58px;
+      background: var(--bg);
+      border-top: 1px solid var(--border);
+      grid-template-columns: repeat(4, 1fr);
+      align-items: center;
+      padding: 0 6px;
+    }
+    .mobile-dock button {
+      background: transparent;
+      border: none;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      font-size: 10px;
+      font-weight: 600;
+      color: var(--muted);
+      cursor: pointer;
+    }
+
     @media (max-width: 780px) {
-      .hero-grid { grid-template-columns: 1fr; }
-      .nav-links { display: none; }
+      .hero-split, .flagship-drop, .story-split { grid-template-columns: 1fr; }
+      .arch-cols-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .arch-cols-3 { grid-template-columns: 1fr; }
+      .nav-bar.centered { display: flex; justify-content: space-between; }
+      .nav-links, .nav-cmd-search, .hide-sm { display: none !important; }
       .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
       .card-body { padding: 12px; gap: 6px; }
       .card-title { font-size: 13px; }
       .card-desc { display: none; }
       .card-foot { flex-direction: column; align-items: stretch; gap: 8px; }
       .card-foot .btn { width: 100%; font-size: 11px; min-height: 36px; padding: 6px 10px; }
+      .mobile-dock { display: grid; }
     }
   </style>
 </head>
 <body>
   <div id="announcement" class="announcement"></div>
   <header>
-    <div class="container nav-bar">
-      <a href="#top" class="brand-link">
+    <div class="container nav-bar" id="navBar">
+      <nav class="nav-links" id="navLinksLeft" style="display:none;">
+        <a href="#catalog">Collection</a>
+        <a href="#story">Atelier</a>
+        <a href="#footer">Care</a>
+      </nav>
+      <a href="#top" class="brand-link" id="brandLink">
         <span class="brand-badge" id="brandBadge"></span>
         <span class="heading" id="brandName"></span>
       </a>
-      <nav class="nav-links">
+      <nav class="nav-links" id="navLinksCenter">
         <a href="#catalog">Shop All</a>
         <a href="#story">Our Story</a>
         <a href="#footer">Policies</a>
       </nav>
+      <input type="search" id="navCmdSearch" class="nav-cmd-search" placeholder="Search catalog, SKUs..." style="display:none;" />
       <div class="nav-actions">
-        <button type="button" class="btn" id="trackOpenBtn">Track Order</button>
+        <button type="button" class="btn hide-sm" id="trackOpenBtn">Track Order</button>
+        <button type="button" class="btn" id="wishOpenBtn" aria-label="Wishlist">
+          <span>♡</span>
+          <span class="wish-count" id="wishCount">0</span>
+        </button>
+        <button type="button" class="btn" id="accountOpenBtn" aria-label="Customer Account">
+          <span class="account-dot" id="accountDot"></span>
+          <span id="accountBtnLabel">Account</span>
+        </button>
         <button type="button" class="btn btn-accent" id="bagOpenBtn">Bag (<span id="bagCount">0</span>)</button>
       </div>
     </div>
+    <div class="sub-ribbon" id="subRibbon" style="display:none;"></div>
   </header>
 
   <main id="top">
     <section class="hero">
-      <div class="container hero-grid">
-        <div>
-          <p class="mono" style="font-size:11px;text-transform:uppercase;letter-spacing:0.14em;color:var(--muted);margin-bottom:10px;" id="heroKicker"></p>
-          <h1 id="heroTitle"></h1>
-          <p id="heroSubtitle"></p>
-          <div style="display:flex;flex-wrap:wrap;gap:12px;">
-            <a href="#catalog" class="btn btn-accent" style="text-decoration:none;padding:12px 24px;" id="heroCta"></a>
-            <a href="#story" class="btn" style="text-decoration:none;padding:12px 20px;">Brand Story</a>
-          </div>
-        </div>
-        <div class="hero-media">
-          <img id="heroImg" alt="${brandSafe}" />
-        </div>
-      </div>
+      <div class="container" id="heroContainer"></div>
     </section>
 
-    <div class="marquee-wrap">
-      <div class="marquee-track" id="marqueeTrack"></div>
-    </div>
+    <div id="subHeroStrip"></div>
 
     <section class="section" id="catalog">
       <div class="container">
@@ -694,42 +963,39 @@ export async function buildStandaloneStorefrontHtml(
             </select>
           </div>
         </div>
+        <div id="flagshipWrap"></div>
         <div class="grid" id="productGrid"></div>
       </div>
     </section>
 
     <section class="story" id="story">
-      <div class="container story-inner">
-        <p class="mono" style="font-size:11px;text-transform:uppercase;letter-spacing:0.16em;color:var(--muted);margin-bottom:8px;">Our Philosophy</p>
-        <h2 id="storyHeadline"></h2>
-        <p id="storyBody"></p>
-      </div>
+      <div class="container" id="storyContainer"></div>
     </section>
   </main>
 
   <footer id="footer">
-    <div class="container">
-      <div class="footer-grid">
-        <div>
-          <div class="footer-title" id="footerBrand"></div>
-          <p id="footerTagline"></p>
-        </div>
-        <div>
-          <div class="footer-title">Customer Care</div>
-          <p>24-48h Dispatched Orders · 14-Day Return Guarantee</p>
-          <p id="waFooterLine" style="margin-top:6px;"></p>
-        </div>
-        <div>
-          <div class="footer-title">Checkout &amp; Payment</div>
-          <p>Express Checkout · Major Cards · Cash on Delivery</p>
-        </div>
-      </div>
-      <div style="border-top:1px solid var(--border);padding-top:16px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;">
-        <span id="copyrightLine"></span>
-        <span>Independent Storefront</span>
-      </div>
-    </div>
+    <div class="container" id="footerContainer"></div>
   </footer>
+
+  <!-- Mobile Bottom Quick Dock -->
+  <nav class="mobile-dock" aria-label="Storefront Mobile Navigation">
+    <button type="button" id="dockSavedBtn">
+      <span id="dockWishIcon">♡</span>
+      <span id="dockSavedLabel">Saved (0)</span>
+    </button>
+    <button type="button" id="dockAccountBtn">
+      <span>Account</span>
+      <span id="dockAccountState" style="font-size:9px;opacity:0.75;">Orders</span>
+    </button>
+    <button type="button" id="dockTrackBtn">
+      <span>Track</span>
+      <span style="font-size:9px;opacity:0.75;">ORD-ID</span>
+    </button>
+    <button type="button" id="dockBagBtn" style="color:var(--accent);">
+      <span>Bag</span>
+      <span id="dockBagLabel" class="mono">(0)</span>
+    </button>
+  </nav>
 
   <!-- Product Detail Modal -->
   <div class="backdrop" id="pdpModal">
@@ -751,12 +1017,21 @@ export async function buildStandaloneStorefrontHtml(
     </div>
   </div>
 
-  <!-- Slide-Over Shopping Bag & Checkout Drawer -->
+  <!-- Customer Account & Order History Modal -->
+  <div class="backdrop" id="accountModal">
+    <div class="modal" style="max-width:560px;" id="accountContent"></div>
+  </div>
+
+  <!-- Slide-Over Shopping Bag, Wishlist & Checkout Drawer -->
   <div class="backdrop drawer" id="bagDrawer">
     <div class="drawer-panel">
       <div class="drawer-head">
         <strong id="drawerTitle">Shopping Bag</strong>
         <button type="button" class="btn" style="min-height:32px;padding:4px 10px;" onclick="closeBag()">Close</button>
+      </div>
+      <div class="drawer-tabs" id="drawerTabs">
+        <button type="button" class="drawer-tab active" id="tabBagBtn">Shopping Bag (<span id="tabBagCount">0</span>)</button>
+        <button type="button" class="drawer-tab" id="tabWishBtn">Wishlist (<span id="tabWishCount">0</span>)</button>
       </div>
       <div id="shippingBarWrap" style="padding:12px 20px;background:var(--surface);border-bottom:1px solid var(--border);font-size:12px;"></div>
       <div class="drawer-body" id="drawerBody"></div>
@@ -774,12 +1049,21 @@ export async function buildStandaloneStorefrontHtml(
     let searchQuery = '';
     let sortMode = 'featured';
     let cart = [];
+    let wishlistIds = [];
+    let localOrders = [];
+    let drawerTab = 'bag'; // 'bag' | 'saved'
     let step = 'bag'; // 'bag' | 'checkout' | 'confirmed'
     let shippingSpeed = 'standard';
     let appliedCoupon = null;
     let confirmedOrder = null;
+    let pendingCheckoutAfterSignIn = false;
+
     let firestoreApi = null;
     let db = null;
+    let authApi = null;
+    let auth = null;
+    let currentUser = null;
+    let remoteOrders = [];
 
     const CURRENCY_SYM = { USD:'$', EUR:'€', GBP:'£', CAD:'CA$', AUD:'A$', JPY:'¥', INR:'₹', BDT:'৳', AED:'AED ', SGD:'S$' };
     function fmt(amount) {
@@ -792,27 +1076,139 @@ export async function buildStandaloneStorefrontHtml(
       return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
     }
 
-    // Try loading persisted cart
     try {
       const saved = localStorage.getItem('karto_standalone_cart_' + store.id);
       if (saved) cart = JSON.parse(saved);
+      const savedWish = localStorage.getItem('karto_wishlist_' + store.id);
+      if (savedWish) wishlistIds = JSON.parse(savedWish);
+      const savedLocalOrders = localStorage.getItem('karto_standalone_orders_' + store.id);
+      if (savedLocalOrders) localOrders = JSON.parse(savedLocalOrders);
     } catch {}
 
     function saveCart() {
       try { localStorage.setItem('karto_standalone_cart_' + store.id, JSON.stringify(cart)); } catch {}
     }
 
-    // Connect live Firestore for real-time catalog & direct order submission when served online
+    function saveWishlist() {
+      try { localStorage.setItem('karto_wishlist_' + store.id, JSON.stringify(wishlistIds)); } catch {}
+    }
+
+    function getSavedProfile() {
+      try {
+        return JSON.parse(localStorage.getItem('karto_customer_profile') || '{}');
+      } catch {
+        return {};
+      }
+    }
+
+    function saveProfile(p) {
+      try { localStorage.setItem('karto_customer_profile', JSON.stringify(p)); } catch {}
+    }
+
+    function updateWishlistUI(popHeader) {
+      const count = wishlistIds.length;
+      const wc = document.getElementById('wishCount');
+      wc.textContent = String(count);
+      wc.classList.toggle('active', count > 0);
+      document.getElementById('tabWishCount').textContent = String(count);
+      document.getElementById('dockSavedLabel').textContent = 'Saved (' + count + ')';
+      document.getElementById('dockWishIcon').textContent = count > 0 ? '♥' : '♡';
+      if (popHeader) {
+        const btn = document.getElementById('wishOpenBtn');
+        btn.classList.remove('pop-anim');
+        void btn.offsetWidth;
+        btn.classList.add('pop-anim');
+      }
+    }
+
+    function toggleWishlist(productId, btnEl) {
+      const idx = wishlistIds.indexOf(productId);
+      if (idx >= 0) {
+        wishlistIds.splice(idx, 1);
+      } else {
+        wishlistIds.unshift(productId);
+      }
+      saveWishlist();
+      updateWishlistUI(true);
+      if (btnEl) {
+        btnEl.classList.toggle('saved', idx < 0);
+        btnEl.textContent = idx < 0 ? '♥' : '♡';
+        btnEl.classList.remove('pop-anim');
+        void btnEl.offsetWidth;
+        btnEl.classList.add('pop-anim');
+      }
+      if (document.getElementById('bagDrawer').classList.contains('open') && drawerTab === 'saved') {
+        renderDrawer();
+      }
+    }
+
+    function updateAccountHeaderUI() {
+      const dot = document.getElementById('accountDot');
+      const label = document.getElementById('accountBtnLabel');
+      const dockState = document.getElementById('dockAccountState');
+      if (currentUser) {
+        dot.classList.add('on');
+        const first = (currentUser.displayName || currentUser.email || 'Account').split(/[\\s@]/)[0];
+        label.textContent = first.slice(0, 12);
+        dockState.textContent = first.slice(0, 10);
+      } else {
+        dot.classList.remove('on');
+        label.textContent = 'Account';
+        dockState.textContent = 'Orders';
+      }
+    }
+
+    async function fetchRemoteCustomerOrders() {
+      if (!db || !firestoreApi || !currentUser) {
+        remoteOrders = [];
+        return;
+      }
+      try {
+        const q = firestoreApi.query(
+          firestoreApi.collection(db, 'stores', store.id, 'orders'),
+          firestoreApi.where('customerUid', '==', currentUser.uid)
+        );
+        const snap = await firestoreApi.getDocs(q);
+        remoteOrders = snap.docs
+          .map(d => d.data())
+          .sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
+      } catch (e) {
+        console.warn('Could not load remote orders:', e);
+      }
+    }
+
     async function initLiveFirestore() {
       if (location.protocol === 'file:') return;
       try {
         const appMod = await import('https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js');
         const fsMod = await import('https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js');
+        const auMod = await import('https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js');
         const app = appMod.initializeApp(boot.firebaseConfig);
         db = fsMod.getFirestore(app, boot.firebaseConfig.firestoreDatabaseId);
         firestoreApi = fsMod;
+        auth = auMod.getAuth(app);
+        authApi = auMod;
 
-        // Sync published store metadata & active products live
+        auMod.onAuthStateChanged(auth, async (user) => {
+          currentUser = user;
+          updateAccountHeaderUI();
+          if (user) {
+            await fetchRemoteCustomerOrders();
+            if (pendingCheckoutAfterSignIn) {
+              pendingCheckoutAfterSignIn = false;
+              document.getElementById('accountModal').classList.remove('open');
+              drawerTab = 'bag';
+              step = 'checkout';
+              window.openBag();
+            }
+          } else {
+            remoteOrders = [];
+          }
+          if (document.getElementById('accountModal').classList.contains('open')) {
+            renderAccountModal();
+          }
+        });
+
         const storeSnap = await fsMod.getDoc(fsMod.doc(db, 'stores', store.id));
         if (storeSnap.exists()) {
           const liveStore = storeSnap.data();
@@ -824,6 +1220,8 @@ export async function buildStandaloneStorefrontHtml(
               heroTitle: liveStore.heroTitle || store.heroTitle,
               heroSubtitle: liveStore.heroSubtitle || store.heroSubtitle,
               heroCta: liveStore.heroCta || store.heroCta,
+              heroLayout: liveStore.heroLayout || store.heroLayout,
+              architecture: liveStore.architecture || store.architecture,
               announcementText: liveStore.announcementText || store.announcementText,
               brandStoryHeadline: liveStore.brandStoryHeadline || store.brandStoryHeadline,
               brandStoryBody: liveStore.brandStoryBody || store.brandStoryBody,
@@ -832,7 +1230,7 @@ export async function buildStandaloneStorefrontHtml(
               features: liveStore.features || store.features,
               currency: liveStore.currency || store.currency,
             };
-            renderStaticHeader();
+            renderArchitectureShell();
           }
         }
 
@@ -858,14 +1256,17 @@ export async function buildStandaloneStorefrontHtml(
       }
     }
 
-    function renderStaticHeader() {
+    function renderArchitectureShell() {
+      const arch = store.architecture || 'AtelierEditorial';
       document.title = store.brandName + ' — ' + store.tagline;
+
       const ann = document.getElementById('announcement');
       if (store.features?.flashSaleBanner) {
         ann.textContent = store.announcementText || 'Limited Release · Use Code WELCOME10 for 10% Off';
       } else {
         ann.textContent = 'Complimentary shipping over ' + fmt(store.freeShippingThreshold) + ' · Code WELCOME10';
       }
+
       const badge = document.getElementById('brandBadge');
       if (store.logoType === 'image' && store.logoUrl) {
         badge.innerHTML = '<img src="' + esc(store.logoUrl) + '" alt="' + esc(store.brandName) + '"/>';
@@ -873,28 +1274,192 @@ export async function buildStandaloneStorefrontHtml(
         badge.textContent = (store.brandName || 'S').slice(0, 1).toUpperCase();
       }
       document.getElementById('brandName').textContent = store.brandName;
-      document.getElementById('heroKicker').textContent = store.stylePreset + ' · ' + store.category;
-      document.getElementById('heroTitle').textContent = store.heroTitle;
-      document.getElementById('heroSubtitle').textContent = store.heroSubtitle;
-      document.getElementById('heroCta').textContent = store.heroCta || 'Shop Collection';
-      document.getElementById('heroImg').src = store.heroImage;
-      document.getElementById('storyHeadline').textContent = store.brandStoryHeadline;
-      document.getElementById('storyBody').textContent = store.brandStoryBody;
-      document.getElementById('footerBrand').textContent = store.brandName;
-      document.getElementById('footerTagline').textContent = store.tagline;
-      document.getElementById('copyrightLine').textContent = '© ' + new Date().getFullYear() + ' ' + store.brandName + '. All rights reserved.';
 
-      const waEl = document.getElementById('waFooterLine');
-      if (store.features?.whatsappSupport && store.whatsappNumber) {
-        const cleanWa = store.whatsappNumber.replace(/[^0-9]/g, '');
-        waEl.innerHTML = '<a href="https://wa.me/' + cleanWa + '" target="_blank" rel="noopener noreferrer" style="color:var(--text);font-weight:600;">Chat on WhatsApp Support ↗</a>';
-      } else {
-        waEl.textContent = '';
+      // Header structure by Architecture
+      const navBar = document.getElementById('navBar');
+      const leftLinks = document.getElementById('navLinksLeft');
+      const centerLinks = document.getElementById('navLinksCenter');
+      const cmdSearch = document.getElementById('navCmdSearch');
+      const subRibbon = document.getElementById('subRibbon');
+
+      navBar.classList.remove('centered');
+      leftLinks.style.display = 'none';
+      centerLinks.style.display = 'flex';
+      cmdSearch.style.display = 'none';
+      subRibbon.style.display = 'none';
+
+      if (arch === 'AtelierEditorial' || arch === 'BoutiqueGallery') {
+        navBar.classList.add('centered');
+        leftLinks.style.display = 'flex';
+        centerLinks.style.display = 'none';
+      } else if (arch === 'TechBlueprint') {
+        centerLinks.style.display = 'none';
+        cmdSearch.style.display = 'block';
+      } else if (arch === 'OrganicJournal') {
+        subRibbon.style.display = 'flex';
+        const cats = ['All', ...Array.from(new Set(products.map(p => p.category).filter(Boolean)))];
+        subRibbon.innerHTML = '<div class="container" style="display:flex;gap:18px;align-items:center;">' +
+          cats.map(c => '<button type="button" class="' + (activeCategory === c ? 'active' : '') + '" data-rib-cat="' + esc(c) + '">' + esc(c) + '</button>').join('') +
+          '</div>';
+        subRibbon.querySelectorAll('[data-rib-cat]').forEach(btn => {
+          btn.onclick = () => {
+            activeCategory = btn.getAttribute('data-rib-cat');
+            renderArchitectureShell();
+            renderCategories();
+            renderProducts();
+            document.getElementById('catalog').scrollIntoView({ behavior: 'smooth' });
+          };
+        });
       }
 
-      const items = [store.brandName, store.category, 'Use Code WELCOME10 · 10% Off', 'Express Delivery Available', ...(store.categories || [])];
-      const trackHtml = [...items, ...items].map(x => '<span>✦ ' + esc(x) + '</span>').join('');
-      document.getElementById('marqueeTrack').innerHTML = trackHtml;
+      // Hero by HeroLayout
+      const heroWrap = document.getElementById('heroContainer');
+      const layout = store.heroLayout || 'Split';
+      if (layout === 'Cinematic') {
+        heroWrap.innerHTML = \`
+          <div class="hero-cinematic">
+            <img src="\${esc(store.heroImage)}" alt="\${esc(store.brandName)}" />
+            <div class="hero-cinematic-inner">
+              <p class="mono" style="font-size:11px;text-transform:uppercase;letter-spacing:0.16em;opacity:0.8;margin-bottom:10px;">\${esc(store.stylePreset)} · \${esc(store.category)}</p>
+              <h1>\${esc(store.heroTitle)}</h1>
+              <p class="hero-sub">\${esc(store.heroSubtitle)}</p>
+              <div style="display:flex;flex-wrap:wrap;gap:10px;">
+                <a href="#catalog" class="btn btn-accent" style="text-decoration:none;padding:12px 24px;">\${esc(store.heroCta || 'Shop Collection')}</a>
+                <a href="#story" class="btn" style="text-decoration:none;background:rgba(255,255,255,0.14);color:#fff;border-color:rgba(255,255,255,0.28);">Our Story</a>
+              </div>
+            </div>
+          </div>
+        \`;
+      } else if (layout === 'Minimal') {
+        heroWrap.innerHTML = \`
+          <div class="hero-minimal">
+            <p class="mono" style="font-size:11px;text-transform:uppercase;letter-spacing:0.18em;color:var(--muted);margin-bottom:10px;">\${esc(store.category)}</p>
+            <h1>\${esc(store.heroTitle)}</h1>
+            <p class="hero-sub" style="margin:0 auto 22px;">\${esc(store.heroSubtitle)}</p>
+            <div style="display:flex;justify-content:center;gap:12px;margin-bottom:26px;">
+              <a href="#catalog" class="btn btn-accent" style="text-decoration:none;padding:12px 24px;">\${esc(store.heroCta || 'Shop Collection')}</a>
+              <a href="#story" class="btn" style="text-decoration:none;">Philosophy</a>
+            </div>
+            <div class="hero-media" style="aspect-ratio:16/9;"><img src="\${esc(store.heroImage)}" alt="\${esc(store.brandName)}" /></div>
+          </div>
+        \`;
+      } else {
+        heroWrap.innerHTML = \`
+          <div class="hero-split">
+            <div>
+              <p class="mono" style="font-size:11px;text-transform:uppercase;letter-spacing:0.14em;color:var(--muted);margin-bottom:10px;">\${esc(store.stylePreset)} · \${esc(store.category)}</p>
+              <h1>\${esc(store.heroTitle)}</h1>
+              <p class="hero-sub">\${esc(store.heroSubtitle)}</p>
+              <div style="display:flex;flex-wrap:wrap;gap:12px;">
+                <a href="#catalog" class="btn btn-accent" style="text-decoration:none;padding:12px 24px;">\${esc(store.heroCta || 'Shop Collection')}</a>
+                <a href="#story" class="btn" style="text-decoration:none;padding:12px 20px;">Brand Story</a>
+              </div>
+              \${layout === 'Showcase' ? '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:22px;padding-top:16px;border-top:1px solid var(--border);"><div class="mono"><strong style="font-size:15px;">' + products.length + '</strong><div style="font-size:10px;color:var(--muted);">CURATED</div></div><div class="mono"><strong style="font-size:15px;">24-48H</strong><div style="font-size:10px;color:var(--muted);">DISPATCH</div></div><div class="mono"><strong style="font-size:15px;">WELCOME10</strong><div style="font-size:10px;color:var(--muted);">10% CODE</div></div></div>' : ''}
+            </div>
+            <div class="hero-media"><img src="\${esc(store.heroImage)}" alt="\${esc(store.brandName)}" /></div>
+          </div>
+        \`;
+      }
+
+      // Sub-Hero Strip by Architecture
+      const strip = document.getElementById('subHeroStrip');
+      if (arch === 'AtelierEditorial') {
+        const chapters = ['Private Editions', 'Natural Materials', 'Numbered Craft', '24h Dispatch'];
+        strip.innerHTML = '<div class="arch-strip"><div class="container arch-cols-4">' +
+          chapters.map((c, idx) => '<div class="arch-cell"><div class="mono" style="font-size:10px;color:var(--muted);">0' + (idx + 1) + '</div><div style="font-size:12px;font-weight:600;margin-top:2px;">' + c + '</div></div>').join('') +
+          '</div></div>';
+      } else if (arch === 'TechBlueprint') {
+        const specs = [
+          ['BUILD', 'Precision Spec'],
+          ['STOCK', 'Live Ledger'],
+          ['DISPATCH', 'Tracked Express'],
+          ['WARRANTY', '14-Day Return'],
+        ];
+        strip.innerHTML = '<div class="arch-strip"><div class="container arch-cols-4">' +
+          specs.map(([k, v], idx) => '<div class="arch-cell mono"><div style="font-size:10px;color:var(--muted);">SPEC // 0' + (idx + 1) + ' · ' + k + '</div><div style="font-size:12px;font-weight:700;margin-top:2px;">' + v + '</div></div>').join('') +
+          '</div></div>';
+      } else if (arch === 'BoutiqueGallery') {
+        const plinths = ['Curated Drop', 'Verified Craftsmanship', 'Complimentary Care'];
+        strip.innerHTML = '<div class="arch-strip"><div class="container arch-cols-3">' +
+          plinths.map((p) => '<div class="arch-cell" style="text-align:center;"><span class="heading" style="font-size:15px;font-weight:600;">' + p + '</span></div>').join('') +
+          '</div></div>';
+      } else {
+        const items = [store.brandName, store.category, 'Use Code WELCOME10 · 10% Off', 'Express Delivery Available', ...(store.categories || [])];
+        const trackHtml = [...items, ...items].map(x => '<span>✦ ' + esc(x) + '</span>').join('');
+        strip.innerHTML = '<div class="marquee-wrap"><div class="marquee-track">' + trackHtml + '</div></div>';
+      }
+
+      // Story section by Architecture
+      const storyContainer = document.getElementById('storyContainer');
+      const storySection = document.getElementById('story');
+      storySection.classList.toggle('street-poster', arch === 'StreetMagazine');
+      if (arch === 'BoutiqueGallery' || arch === 'OrganicJournal' || arch === 'StreetMagazine') {
+        storyContainer.innerHTML = \`
+          <div class="story-inner">
+            <p class="mono" style="font-size:11px;text-transform:uppercase;letter-spacing:0.16em;margin-bottom:8px;opacity:0.78;">\${arch === 'StreetMagazine' ? 'DROP MANIFESTO' : 'Our Philosophy'}</p>
+            <h2>\${esc(store.brandStoryHeadline)}</h2>
+            <p>\${esc(store.brandStoryBody)}</p>
+          </div>
+        \`;
+      } else {
+        storyContainer.innerHTML = \`
+          <div class="story-split">
+            <div>
+              <p class="mono" style="font-size:11px;text-transform:uppercase;letter-spacing:0.16em;color:var(--muted);margin-bottom:8px;">\${arch === 'TechBlueprint' ? 'DESIGN SPECIFICATION' : 'HOUSE CHAPTER'}</p>
+              <h2>\${esc(store.brandStoryHeadline)}</h2>
+            </div>
+            <div>
+              <p>\${esc(store.brandStoryBody)}</p>
+              <a href="#catalog" class="btn" style="text-decoration:none;margin-top:16px;">Explore Catalog</a>
+            </div>
+          </div>
+        \`;
+      }
+
+      // Footer by Architecture
+      const waNum = store.features?.whatsappSupport && store.whatsappNumber ? store.whatsappNumber.replace(/[^0-9]/g, '') : '';
+      const waHtml = waNum ? '<p style="margin-top:6px;"><a href="https://wa.me/' + waNum + '" target="_blank" rel="noopener noreferrer" style="color:var(--text);font-weight:600;">Chat on WhatsApp Support ↗</a></p>' : '';
+      const footerContainer = document.getElementById('footerContainer');
+      if (arch === 'BoutiqueGallery' || arch === 'OrganicJournal') {
+        footerContainer.innerHTML = \`
+          <div class="footer-center">
+            <div class="heading" style="font-size:24px;color:var(--text);margin-bottom:6px;">\${esc(store.brandName)}</div>
+            <p>\${esc(store.tagline)}</p>
+            <div style="display:flex;justify-content:center;gap:14px;flex-wrap:wrap;margin-top:14px;">
+              <button type="button" class="btn" onclick="openAccountModal()">Customer Account</button>
+              <button type="button" class="btn" onclick="document.getElementById('trackModal').classList.add('open')">Track Order</button>
+            </div>
+            \${waHtml}
+          </div>
+          <div style="border-top:1px solid var(--border);padding-top:16px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;">
+            <span>© \${new Date().getFullYear()} \${esc(store.brandName)}. All rights reserved.</span>
+            <span>Independent Storefront</span>
+          </div>
+        \`;
+      } else {
+        footerContainer.innerHTML = \`
+          <div class="footer-grid">
+            <div>
+              <div class="footer-title">\${esc(store.brandName)}</div>
+              <p>\${esc(store.tagline)}</p>
+            </div>
+            <div>
+              <div class="footer-title">Customer Care</div>
+              <p>24-48h Dispatched Orders · 14-Day Return Guarantee</p>
+              \${waHtml}
+            </div>
+            <div>
+              <div class="footer-title">Customer Portal</div>
+              <p style="margin-bottom:8px;">Check saved details and live order history.</p>
+              <button type="button" class="btn" onclick="openAccountModal()">Open Account</button>
+            </div>
+          </div>
+          <div style="border-top:1px solid var(--border);padding-top:16px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;">
+            <span>© \${new Date().getFullYear()} \${esc(store.brandName)}. All rights reserved.</span>
+            <span>Independent Storefront</span>
+          </div>
+        \`;
+      }
     }
 
     function renderCategories() {
@@ -906,6 +1471,7 @@ export async function buildStandaloneStorefrontHtml(
       wrap.querySelectorAll('button').forEach(btn => {
         btn.addEventListener('click', () => {
           activeCategory = btn.getAttribute('data-cat');
+          renderArchitectureShell();
           renderCategories();
           renderProducts();
         });
@@ -913,6 +1479,7 @@ export async function buildStandaloneStorefrontHtml(
     }
 
     function renderProducts() {
+      const arch = store.architecture || 'AtelierEditorial';
       const q = searchQuery.trim().toLowerCase();
       let list = products.filter(p => {
         if (activeCategory !== 'All' && p.category !== activeCategory) return false;
@@ -923,22 +1490,58 @@ export async function buildStandaloneStorefrontHtml(
       else if (sortMode === 'price-desc') list = [...list].sort((a,b) => b.price - a.price);
       else list = [...list].sort((a,b) => Number(b.featured) - Number(a.featured));
 
+      const flagshipWrap = document.getElementById('flagshipWrap');
       const grid = document.getElementById('productGrid');
       if (list.length === 0) {
+        flagshipWrap.innerHTML = '';
         grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:48px;color:var(--muted);border:1px solid var(--border);border-radius:var(--radius);">No products match your filter.</div>';
         return;
       }
 
-      grid.innerHTML = list.map(p => {
+      let gridItems = list;
+      if (arch === 'StreetMagazine' && list.length >= 2) {
+        const lead = list[0];
+        gridItems = list.slice(1);
+        const leadSaved = wishlistIds.includes(lead.id);
+        flagshipWrap.innerHTML = \`
+          <article class="flagship-drop">
+            <div class="card-img" style="aspect-ratio:16/10;" data-open="\${esc(lead.id)}">
+              <img src="\${esc(lead.imageUrl)}" alt="\${esc(lead.name)}" />
+              <span class="badge">FLAGSHIP DROP</span>
+              <button type="button" class="card-wish \${leadSaved ? 'saved' : ''}" data-wish="\${esc(lead.id)}" aria-label="Wishlist">\${leadSaved ? '♥' : '♡'}</button>
+            </div>
+            <div class="card-body" style="padding:28px;justify-content:center;">
+              <span class="card-cat">\${esc(lead.category)} · \${esc(lead.sku)}</span>
+              <h3 class="heading" style="font-size:32px;line-height:1.08;cursor:pointer;" data-open="\${esc(lead.id)}">\${esc(lead.name)}</h3>
+              <p style="font-size:14px;color:var(--muted);margin:6px 0 12px;">\${esc(lead.description)}</p>
+              <div class="mono" style="font-size:20px;font-weight:700;margin-bottom:14px;">\${fmt(lead.price)}</div>
+              <div style="display:flex;gap:10px;flex-wrap:wrap;">
+                <button type="button" class="btn btn-accent" style="padding:10px 22px;" \${lead.stock <= 0 ? 'disabled' : ''} data-add="\${esc(lead.id)}">\${lead.stock > 0 ? 'Add Drop to Bag' : 'Sold Out'}</button>
+                <button type="button" class="btn" data-open="\${esc(lead.id)}">Inspect Specs</button>
+              </div>
+            </div>
+          </article>
+        \`;
+      } else {
+        flagshipWrap.innerHTML = '';
+      }
+
+      grid.innerHTML = gridItems.map((p, idx) => {
         const badge = p.badgeText || (p.compareAtPrice > p.price ? Math.round((1 - p.price / p.compareAtPrice) * 100) + '% Off' : '');
+        const isSaved = wishlistIds.includes(p.id);
+        const idxCode = String(idx + 1).padStart(2, '0');
         return \`
           <article class="card">
-            <div class="card-img" data-open="\${esc(p.id)}">
-              <img src="\${esc(p.imageUrl)}" alt="\${esc(p.name)}" loading="lazy" />
-              \${badge ? '<span class="badge">' + esc(badge) + '</span>' : ''}
+            \${arch === 'TechBlueprint' ? '<div class="card-spec-bar mono"><span>' + idxCode + ' // ' + esc(p.sku) + '</span><span>' + (p.stock > 0 ? 'IN STOCK' : 'OUT') + '</span></div>' : ''}
+            <div class="card-img-wrap \${arch === 'OrganicJournal' ? 'organic-inset' : ''}">
+              <div class="card-img" data-open="\${esc(p.id)}">
+                <img src="\${esc(p.imageUrl)}" alt="\${esc(p.name)}" loading="lazy" />
+                \${badge ? '<span class="badge">' + esc(badge) + '</span>' : ''}
+                <button type="button" class="card-wish \${isSaved ? 'saved' : ''}" data-wish="\${esc(p.id)}" aria-label="Save to wishlist">\${isSaved ? '♥' : '♡'}</button>
+              </div>
             </div>
-            <div class="card-body">
-              <span class="card-cat">\${esc(p.category)}</span>
+            <div class="card-body \${arch === 'BoutiqueGallery' ? 'centered' : ''}">
+              <span class="card-cat">\${arch === 'AtelierEditorial' ? 'No. ' + idxCode + ' · ' : ''}\${esc(p.category)}</span>
               <div class="card-title" data-open="\${esc(p.id)}">\${esc(p.name)}</div>
               <div class="card-desc">\${esc(p.description)}</div>
               <div class="card-foot">
@@ -955,10 +1558,16 @@ export async function buildStandaloneStorefrontHtml(
         \`;
       }).join('');
 
-      grid.querySelectorAll('[data-open]').forEach(el => {
+      document.querySelectorAll('#catalog [data-wish]').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          toggleWishlist(btn.getAttribute('data-wish'), btn);
+        });
+      });
+      document.querySelectorAll('#catalog [data-open]').forEach(el => {
         el.addEventListener('click', () => openPdp(el.getAttribute('data-open')));
       });
-      grid.querySelectorAll('[data-add]').forEach(el => {
+      document.querySelectorAll('#catalog [data-add]').forEach(el => {
         el.addEventListener('click', () => {
           const prod = products.find(p => p.id === el.getAttribute('data-add'));
           if (prod) addToCart(prod, 1);
@@ -973,6 +1582,7 @@ export async function buildStandaloneStorefrontHtml(
       let chosenVar = variants[0] || '';
       const modal = document.getElementById('pdpModal');
       const box = document.getElementById('pdpContent');
+      const saved = wishlistIds.includes(p.id);
       box.innerHTML = \`
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:24px;align-items:start;">
           <div style="border-radius:var(--radius);overflow:hidden;border:1px solid var(--border);background:var(--surface);aspect-ratio:4/3;">
@@ -990,12 +1600,21 @@ export async function buildStandaloneStorefrontHtml(
             </div>
             <p style="font-size:14px;color:var(--muted);margin-bottom:16px;">\${esc(p.description)}</p>
             \${variants.length > 0 ? '<div style="margin-bottom:16px;"><div style="font-size:11px;font-weight:600;color:var(--muted);margin-bottom:6px;">OPTION</div><div class="pills" id="pdpVars">' + variants.map((v,i) => '<button type="button" class="pill ' + (i===0?'active':'') + '" data-var="' + esc(v) + '">' + esc(v) + '</button>').join('') + '</div></div>' : ''}
-            <button type="button" class="btn btn-accent" style="width:100%;min-height:44px;" id="pdpAddBtn" \${p.stock <= 0 ? 'disabled' : ''}>\${p.stock > 0 ? 'Add to Shopping Bag' : 'Out of Stock'}</button>
+            <div style="display:flex;gap:10px;">
+              <button type="button" class="btn btn-accent" style="flex:1;min-height:44px;" id="pdpAddBtn" \${p.stock <= 0 ? 'disabled' : ''}>\${p.stock > 0 ? 'Add to Shopping Bag' : 'Out of Stock'}</button>
+              <button type="button" class="btn" style="min-height:44px;" id="pdpWishBtn">\${saved ? '♥ Saved' : '♡ Save'}</button>
+            </div>
           </div>
         </div>
       \`;
       modal.classList.add('open');
       box.querySelector('#closePdpBtn').onclick = () => modal.classList.remove('open');
+      box.querySelector('#pdpWishBtn').onclick = () => {
+        toggleWishlist(p.id);
+        const nowSaved = wishlistIds.includes(p.id);
+        box.querySelector('#pdpWishBtn').textContent = nowSaved ? '♥ Saved' : '♡ Save';
+        renderProducts();
+      };
       box.querySelectorAll('[data-var]').forEach(btn => {
         btn.onclick = () => {
           chosenVar = btn.getAttribute('data-var');
@@ -1012,6 +1631,8 @@ export async function buildStandaloneStorefrontHtml(
     function updateBagCount() {
       const count = cart.reduce((s, i) => s + i.quantity, 0);
       document.getElementById('bagCount').textContent = String(count);
+      document.getElementById('tabBagCount').textContent = String(count);
+      document.getElementById('dockBagLabel').textContent = '(' + count + ')';
     }
 
     function addToCart(product, qty = 1, variant = '') {
@@ -1022,7 +1643,9 @@ export async function buildStandaloneStorefrontHtml(
       else cart.push({ key, product, variant: v, quantity: qty });
       saveCart();
       updateBagCount();
-      openBag();
+      drawerTab = 'bag';
+      step = 'bag';
+      window.openBag();
     }
 
     window.openBag = function() {
@@ -1035,6 +1658,206 @@ export async function buildStandaloneStorefrontHtml(
     window.closeTrackModal = function() {
       document.getElementById('trackModal').classList.remove('open');
     };
+    window.openAccountModal = async function() {
+      document.getElementById('accountModal').classList.add('open');
+      renderAccountModal();
+      if (currentUser && db && firestoreApi) {
+        await fetchRemoteCustomerOrders();
+        renderAccountModal();
+      }
+    };
+    window.closeAccountModal = function() {
+      pendingCheckoutAfterSignIn = false;
+      document.getElementById('accountModal').classList.remove('open');
+    };
+
+    function renderAccountModal() {
+      const box = document.getElementById('accountContent');
+      const profile = getSavedProfile();
+      const online = location.protocol !== 'file:';
+      const mergedOrders = [];
+      const seen = new Set();
+      [...remoteOrders, ...localOrders].forEach(o => {
+        if (o && o.orderNumber && !seen.has(o.orderNumber)) {
+          seen.add(o.orderNumber);
+          mergedOrders.push(o);
+        }
+      });
+
+      const authSection = !online ? \`
+        <div style="border:1px solid var(--border);background:var(--surface);border-radius:var(--radius);padding:14px;margin-bottom:16px;font-size:12px;">
+          <strong>Offline Export Mode</strong>
+          <p style="color:var(--muted);margin-top:4px;">Host this file online to sync live Crecker Studio sign-in &amp; cloud order history. Saved local profile &amp; receipts work offline below.</p>
+        </div>
+      \` : currentUser ? \`
+        <div style="border:1px solid var(--border);background:var(--surface);border-radius:var(--radius);padding:14px;margin-bottom:16px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+          <div>
+            <div style="font-size:11px;color:#059669;font-weight:700;">CRECKER STUDIO ACCOUNT ACTIVE</div>
+            <div style="font-size:15px;font-weight:700;margin-top:2px;">\${esc(currentUser.displayName || profile.customerName || 'Customer')}</div>
+            <div class="mono" style="font-size:12px;color:var(--muted);">\${esc(currentUser.email || '')}</div>
+          </div>
+          <button type="button" class="btn" id="acctSignOutBtn">Sign Out</button>
+        </div>
+      \` : \`
+        <div style="border:1px solid var(--border);background:var(--surface);border-radius:var(--radius);padding:16px;margin-bottom:16px;">
+          <div style="font-size:13px;font-weight:700;margin-bottom:4px;">\${pendingCheckoutAfterSignIn ? 'Sign in with Crecker Studio to Complete Order' : 'Sign in to Your Crecker Studio Account'}</div>
+          <p style="font-size:12px;color:var(--muted);margin-bottom:12px;">Sync saved delivery details and view your live order history across devices.</p>
+          <button type="button" class="btn btn-accent" style="width:100%;margin-bottom:10px;" id="acctGoogleBtn">Continue with Google</button>
+          <form id="acctEmailForm" style="display:grid;gap:8px;">
+            <input type="email" id="acctEmailIn" class="input" placeholder="Email address" required />
+            <input type="password" id="acctPassIn" class="input" placeholder="Password (6+ chars)" minlength="6" required />
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+              <button type="submit" class="btn" data-mode="signin">Sign In</button>
+              <button type="submit" class="btn" data-mode="signup">Create Account</button>
+            </div>
+            <div id="acctAuthErr" style="font-size:11px;color:#e11d48;"></div>
+          </form>
+        </div>
+      \`;
+
+      const ordersHtml = mergedOrders.length === 0 ? \`
+        <div style="text-align:center;padding:24px;border:1px solid var(--border);border-radius:var(--radius);color:var(--muted);font-size:12px;">
+          No orders recorded yet for this storefront.
+        </div>
+      \` : mergedOrders.map(o => \`
+        <div style="border:1px solid var(--border);background:var(--surface);border-radius:var(--radius);padding:12px;margin-bottom:10px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+            <span class="mono" style="font-weight:700;font-size:13px;">\${esc(o.orderNumber)}</span>
+            <span style="font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;background:var(--card);border:1px solid var(--border);">\${esc(o.status || 'Pending')}</span>
+          </div>
+          <div class="mono" style="font-size:12px;color:var(--muted);margin-top:4px;display:flex;justify-content:space-between;">
+            <span>\${(o.items || []).length} items</span>
+            <strong style="color:var(--text);">\${fmt(o.total)}</strong>
+          </div>
+          <div style="margin-top:8px;display:flex;gap:8px;">
+            <button type="button" class="btn" style="min-height:30px;padding:4px 10px;font-size:11px;" data-jump-track="\${esc(o.orderNumber)}">Track Status</button>
+          </div>
+        </div>
+      \`).join('');
+
+      box.innerHTML = \`
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+          <div>
+            <h3 class="heading" style="font-size:22px;">Customer Account</h3>
+            <p style="font-size:11px;color:var(--muted);">\${esc(store.brandName)} · Profile &amp; Orders</p>
+          </div>
+          <button type="button" class="btn" style="min-height:32px;padding:4px 10px;" onclick="closeAccountModal()">Close</button>
+        </div>
+        \${authSection}
+        <div style="margin-bottom:16px;">
+          <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;color:var(--muted);margin-bottom:8px;">Saved Delivery Info</div>
+          <div style="border:1px solid var(--border);border-radius:var(--radius);padding:12px;font-size:12px;display:flex;justify-content:space-between;align-items:center;gap:10px;">
+            <div style="min-width:0;">
+              <div><strong>\${esc(profile.customerName || currentUser?.displayName || 'Not saved yet')}</strong></div>
+              <div style="color:var(--muted);">\${esc(profile.shippingAddress ? (profile.shippingAddress + ', ' + (profile.city || '')) : 'Address auto-saves on checkout')}</div>
+            </div>
+            \${profile.shippingAddress ? '<button type="button" class="btn" style="min-height:30px;padding:4px 10px;font-size:11px;" id="clearAddrBtn">Clear</button>' : ''}
+          </div>
+        </div>
+        <div>
+          <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;color:var(--muted);margin-bottom:8px;">Order History (\${mergedOrders.length})</div>
+          \${ordersHtml}
+        </div>
+      \`;
+
+      const signOutBtn = box.querySelector('#acctSignOutBtn');
+      if (signOutBtn && auth && authApi) {
+        signOutBtn.onclick = () => authApi.signOut(auth);
+      }
+      const gBtn = box.querySelector('#acctGoogleBtn');
+      if (gBtn && auth && authApi) {
+        gBtn.onclick = async () => {
+          try {
+            const prov = new authApi.GoogleAuthProvider();
+            await authApi.signInWithPopup(auth, prov);
+          } catch (err) {
+            const errBox = box.querySelector('#acctAuthErr');
+            if (errBox) errBox.textContent = err?.code === 'auth/unauthorized-domain'
+              ? 'Domain not authorized for Google Popup. Please sign in with Email & Password below.'
+              : (err?.message || 'Could not sign in.');
+          }
+        };
+      }
+      const emailForm = box.querySelector('#acctEmailForm');
+      if (emailForm && auth && authApi) {
+        let submitMode = 'signin';
+        emailForm.querySelectorAll('button[type="submit"]').forEach(b => {
+          b.onclick = () => { submitMode = b.getAttribute('data-mode') || 'signin'; };
+        });
+        emailForm.onsubmit = async (e) => {
+          e.preventDefault();
+          const em = box.querySelector('#acctEmailIn').value.trim();
+          const pw = box.querySelector('#acctPassIn').value;
+          const errBox = box.querySelector('#acctAuthErr');
+          try {
+            if (submitMode === 'signup') await authApi.createUserWithEmailAndPassword(auth, em, pw);
+            else await authApi.signInWithEmailAndPassword(auth, em, pw);
+          } catch (err) {
+            if (errBox) errBox.textContent = err?.message || 'Authentication failed.';
+          }
+        };
+      }
+      const clearBtn = box.querySelector('#clearAddrBtn');
+      if (clearBtn) {
+        clearBtn.onclick = () => {
+          localStorage.removeItem('karto_customer_profile');
+          renderAccountModal();
+        };
+      }
+      box.querySelectorAll('[data-jump-track]').forEach(b => {
+        b.onclick = () => {
+          const code = b.getAttribute('data-jump-track');
+          window.closeAccountModal();
+          document.getElementById('trackCodeInput').value = code;
+          document.getElementById('trackModal').classList.add('open');
+          document.getElementById('trackForm').dispatchEvent(new Event('submit'));
+        };
+      });
+    }
+
+    function analyzeStandalonePhone(raw) {
+      const ascii = String(raw || '').trim()
+        .replace(/[০-৯]/g, c => String(c.charCodeAt(0) - 0x09e6))
+        .replace(/[٠-٩]/g, c => String(c.charCodeAt(0) - 0x0660));
+      const digits = ascii.replace(/\\D/g, '');
+      if (!digits) return { valid: false, reason: 'Enter a valid mobile number.', label: '' };
+      const stripped = digits.startsWith('00') ? digits.slice(2) : digits;
+      let isBd = false, local = stripped, carrier = 'International Carrier';
+      if (stripped.startsWith('880') && stripped.length >= 4) {
+        isBd = true;
+        local = stripped.slice(3).startsWith('0') ? stripped.slice(3) : '0' + stripped.slice(3);
+      } else if (!ascii.startsWith('+') && /^01\\d{6,11}$/.test(stripped)) {
+        isBd = true;
+        local = stripped;
+      }
+      const ops = { '013': 'Grameenphone (Skitto)', '014': 'Banglalink', '015': 'Teletalk', '016': 'Airtel (Robi)', '017': 'Grameenphone', '018': 'Robi', '019': 'Banglalink' };
+      let body = stripped.slice(-8);
+      if (isBd) {
+        if (!/^01[3-9]/.test(local)) return { valid: false, reason: 'Invalid BD operator prefix (' + local.slice(0, 3) + '). Must be 013–019.', label: '' };
+        if (local.length !== 11) return { valid: false, reason: 'Bangladesh number must be 11 digits (currently ' + local.length + ').', label: '' };
+        carrier = ops[local.slice(0, 3)] || 'Bangladesh Mobile';
+        body = local.slice(3);
+      } else if (digits.length < 8 || digits.length > 15) {
+        return { valid: false, reason: 'Phone length must be 8–15 digits.', label: '' };
+      }
+      if (/(\\d)\\1{4,}/.test(body) || /(\\d)\\1{5,}/.test(local)) {
+        return { valid: false, reason: 'Repeated fake digit pattern detected.', label: '' };
+      }
+      let asc = 1, desc = 1;
+      for (let i = 1; i < body.length; i++) {
+        const p = Number(body[i - 1]), cur = Number(body[i]);
+        asc = cur === p + 1 ? asc + 1 : 1;
+        desc = cur === p - 1 ? desc + 1 : 1;
+        if (asc >= 5 || desc >= 5) return { valid: false, reason: 'Sequential dummy digit run detected (e.g. 12345).', label: '' };
+      }
+      if (/(\\d{2})\\1{2,}/.test(body) || /(\\d{3})\\1{1,}/.test(body) || /(\\d{4})\\1/.test(body)) {
+        return { valid: false, reason: 'Synthetic repeating block pattern detected.', label: '' };
+      }
+      if (body.length >= 7 && new Set(body.split('')).size <= 2) {
+        return { valid: false, reason: 'Too few unique digits — looks like a dummy number.', label: '' };
+      }
+      return { valid: true, reason: '', label: 'Verified · ' + carrier };
+    }
 
     function calcTotals() {
       const subtotal = cart.reduce((s, i) => s + i.product.price * i.quantity, 0);
@@ -1051,12 +1874,56 @@ export async function buildStandaloneStorefrontHtml(
 
     function renderDrawer() {
       const title = document.getElementById('drawerTitle');
+      const tabsEl = document.getElementById('drawerTabs');
       const bar = document.getElementById('shippingBarWrap');
       const body = document.getElementById('drawerBody');
       const foot = document.getElementById('drawerFoot');
       const { subtotal, discount, shipping, total } = calcTotals();
 
+      document.getElementById('tabBagBtn').classList.toggle('active', drawerTab === 'bag');
+      document.getElementById('tabWishBtn').classList.toggle('active', drawerTab === 'saved');
+
+      if (drawerTab === 'saved') {
+        tabsEl.style.display = 'grid';
+        title.textContent = 'Saved Wishlist (' + wishlistIds.length + ')';
+        bar.style.display = 'none';
+        foot.innerHTML = '';
+        const savedList = wishlistIds.map(id => products.find(p => p.id === id)).filter(Boolean);
+        if (savedList.length === 0) {
+          body.innerHTML = '<div style="text-align:center;padding:48px 16px;color:var(--muted);font-size:13px;">Tap the heart icon on any product to save it here.</div>';
+          return;
+        }
+        body.innerHTML = savedList.map(p => \`
+          <div style="display:flex;gap:12px;padding-bottom:12px;margin-bottom:12px;border-bottom:1px solid var(--border);align-items:center;">
+            <img src="\${esc(p.imageUrl)}" style="width:64px;height:64px;object-fit:cover;border-radius:8px;flex-shrink:0;" />
+            <div style="flex:1;min-width:0;">
+              <div style="font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">\${esc(p.name)}</div>
+              <div class="mono" style="font-size:12px;color:var(--muted);margin:2px 0 8px;">\${fmt(p.price)}</div>
+              <div style="display:flex;gap:6px;">
+                <button type="button" class="btn btn-accent" style="min-height:30px;padding:4px 10px;font-size:11px;" data-wish-add="\${esc(p.id)}" \${p.stock <= 0 ? 'disabled' : ''}>Move to Bag</button>
+                <button type="button" class="btn" style="min-height:30px;padding:4px 10px;font-size:11px;" data-wish-rem="\${esc(p.id)}">Remove</button>
+              </div>
+            </div>
+          </div>
+        \`).join('');
+        body.querySelectorAll('[data-wish-add]').forEach(b => {
+          b.onclick = () => {
+            const p = products.find(x => x.id === b.getAttribute('data-wish-add'));
+            if (p) addToCart(p, 1);
+          };
+        });
+        body.querySelectorAll('[data-wish-rem]').forEach(b => {
+          b.onclick = () => {
+            toggleWishlist(b.getAttribute('data-wish-rem'));
+            renderProducts();
+            renderDrawer();
+          };
+        });
+        return;
+      }
+
       if (step === 'confirmed' && confirmedOrder) {
+        tabsEl.style.display = 'none';
         title.textContent = 'Order Confirmed';
         bar.style.display = 'none';
         const waNum = (store.whatsappNumber || '').replace(/[^0-9]/g, '');
@@ -1077,6 +1944,8 @@ export async function buildStandaloneStorefrontHtml(
         body.querySelector('#doneOrderBtn').onclick = () => { step = 'bag'; closeBag(); };
         return;
       }
+
+      tabsEl.style.display = step === 'bag' ? 'grid' : 'none';
 
       if (cart.length === 0) {
         title.textContent = 'Shopping Bag (0)';
@@ -1160,20 +2029,34 @@ export async function buildStandaloneStorefrontHtml(
           </div>
           <button type="button" class="btn btn-accent" style="width:100%;min-height:44px;" id="goCheckoutBtn">Proceed to Checkout</button>
         \`;
-        foot.querySelector('#goCheckoutBtn').onclick = () => { step = 'checkout'; renderDrawer(); };
+        foot.querySelector('#goCheckoutBtn').onclick = () => {
+          if (location.protocol !== 'file:' && authApi && !currentUser) {
+            pendingCheckoutAfterSignIn = true;
+            closeBag();
+            window.openAccountModal();
+            return;
+          }
+          step = 'checkout';
+          renderDrawer();
+        };
       } else if (step === 'checkout') {
+        const profile = getSavedProfile();
         title.textContent = 'Delivery & Checkout';
         body.innerHTML = \`
           <form id="checkoutForm">
-            <div class="field"><label>Full Name</label><input required id="cName" placeholder="Alex Mercer" /></div>
+            <div class="field"><label>Full Name</label><input required id="cName" value="\${esc(profile.customerName || currentUser?.displayName || '')}" placeholder="Alex Mercer" /></div>
             <div class="row2">
-              <div class="field"><label>Email</label><input type="email" required id="cEmail" placeholder="alex@example.com" /></div>
-              <div class="field"><label>Phone</label><input required id="cPhone" placeholder="+1 415 555 0140" /></div>
+              <div class="field"><label>Email</label><input type="email" required id="cEmail" value="\${esc(profile.customerEmail || currentUser?.email || '')}" placeholder="alex@example.com" /></div>
+              <div class="field">
+                <label>Phone</label>
+                <input required id="cPhone" value="\${esc(profile.customerPhone || '')}" placeholder="017XXXXXXXX or +1 415 555 0140" />
+                <div id="cPhoneHint" style="font-size:11px;margin-top:4px;"></div>
+              </div>
             </div>
-            <div class="field"><label>Street Address</label><input required minlength="4" id="cAddr" placeholder="420 Market Street, Apt 5B" /></div>
+            <div class="field"><label>Street Address</label><input required minlength="4" id="cAddr" value="\${esc(profile.shippingAddress || '')}" placeholder="420 Market Street, Apt 5B" /></div>
             <div class="row2">
-              <div class="field"><label>City</label><input required id="cCity" placeholder="Dhaka / New York" /></div>
-              <div class="field"><label>Postal Code</label><input required id="cZip" placeholder="1205" /></div>
+              <div class="field"><label>City</label><input required id="cCity" value="\${esc(profile.city || '')}" placeholder="Dhaka / New York" /></div>
+              <div class="field"><label>Postal Code</label><input required id="cZip" value="\${esc(profile.postalCode || '')}" placeholder="1205" /></div>
             </div>
             <div class="field">
               <label>Shipping Method</label>
@@ -1195,7 +2078,7 @@ export async function buildStandaloneStorefrontHtml(
               </select>
             </div>
             <div class="field"><label>Notes (Optional)</label><input id="cNotes" placeholder="Gift wrap or delivery instructions" /></div>
-            <div id="checkoutErr" style="color:#dc2626;font-size:12px;"></div>
+            <div id="checkoutErr" style="color:#e11d48;font-size:12px;"></div>
           </form>
         \`;
 
@@ -1211,40 +2094,70 @@ export async function buildStandaloneStorefrontHtml(
             <button type="submit" form="checkoutForm" class="btn btn-accent" style="flex:1;min-height:44px;" id="placeOrderBtn">Place Order · \${fmt(total)}</button>
           </div>
         \`;
+        const phoneInputEl = body.querySelector('#cPhone');
+        const phoneHintEl = body.querySelector('#cPhoneHint');
+        const updatePhoneHint = () => {
+          const val = phoneInputEl.value.trim();
+          if (val.length < 3) { phoneHintEl.textContent = ''; return; }
+          const check = analyzeStandalonePhone(val);
+          phoneHintEl.style.color = check.valid ? '#059669' : '#e11d48';
+          phoneHintEl.textContent = check.valid ? check.label : check.reason;
+        };
+        phoneInputEl.addEventListener('input', updatePhoneHint);
+        updatePhoneHint();
+
         foot.querySelector('#backBagBtn').onclick = () => { step = 'bag'; renderDrawer(); };
         body.querySelector('#checkoutForm').onsubmit = async (e) => {
           e.preventDefault();
+          if (location.protocol !== 'file:' && authApi && !currentUser) {
+            pendingCheckoutAfterSignIn = true;
+            closeBag();
+            window.openAccountModal();
+            return;
+          }
+          const customerName = body.querySelector('#cName').value.trim();
+          const customerEmail = body.querySelector('#cEmail').value.trim();
+          const customerPhone = body.querySelector('#cPhone').value.trim();
+          const phoneCheck = analyzeStandalonePhone(customerPhone);
+          const errOut = body.querySelector('#checkoutErr');
+          if (!phoneCheck.valid) {
+            if (errOut) errOut.textContent = 'Please enter a real mobile number: ' + phoneCheck.reason;
+            updatePhoneHint();
+            return;
+          }
+          if (errOut) errOut.textContent = '';
           const btn = foot.querySelector('#placeOrderBtn');
           btn.disabled = true;
           btn.textContent = 'Submitting...';
           const orderNum = 'ORD-' + Math.floor(1000 + Math.random() * 9000);
           const { subtotal: sub, discount: disc, shipping: shipFee, total: grand } = calcTotals();
-          const customerName = body.querySelector('#cName').value.trim();
-          const customerEmail = body.querySelector('#cEmail').value.trim();
-          const customerPhone = body.querySelector('#cPhone').value.trim();
           const shippingAddress = body.querySelector('#cAddr').value.trim();
           const city = body.querySelector('#cCity').value.trim();
           const postalCode = body.querySelector('#cZip').value.trim();
           const paymentMethod = body.querySelector('#cPay').value;
           const notes = body.querySelector('#cNotes').value.trim();
 
+          saveProfile({ customerName, customerEmail, customerPhone, shippingAddress, city, postalCode });
+
+          const cleanItems = cart.map(c => ({
+            productId: String(c.product.id).slice(0, 128),
+            name: String(c.variant ? c.product.name + ' (' + c.variant + ')' : c.product.name).slice(0, 120),
+            price: Number(c.product.price),
+            quantity: Math.min(99, Math.max(1, Number(c.quantity))),
+            sku: String(c.product.sku || '').slice(0, 60),
+            imageUrl: String(c.product.rawImageUrl || '').slice(0, 290000),
+          }));
+
           try {
-            if (db && firestoreApi) {
+            if (db && firestoreApi && currentUser) {
               const orderId = 'ord-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7);
               const batch = firestoreApi.writeBatch(db);
-              const cleanItems = cart.map(c => ({
-                productId: String(c.product.id).slice(0, 128),
-                name: String(c.variant ? c.product.name + ' (' + c.variant + ')' : c.product.name).slice(0, 120),
-                price: Number(c.product.price),
-                quantity: Math.min(99, Math.max(1, Number(c.quantity))),
-                sku: String(c.product.sku || '').slice(0, 60),
-                imageUrl: String(c.product.rawImageUrl || '').slice(0, 290000),
-              }));
               batch.set(firestoreApi.doc(db, 'stores', store.id, 'orders', orderId), {
                 id: orderId,
                 orderNumber: orderNum,
                 storeId: store.id,
                 ownerId: store.ownerId,
+                customerUid: currentUser.uid,
                 customerName,
                 customerEmail,
                 customerPhone,
@@ -1277,7 +2190,10 @@ export async function buildStandaloneStorefrontHtml(
               });
               await batch.commit();
             }
-            confirmedOrder = { orderNumber: orderNum, customerName, customerEmail, total: grand };
+            const receipt = { orderNumber: orderNum, customerName, customerEmail, total: grand, status: 'Pending', items: cleanItems };
+            localOrders.unshift(receipt);
+            try { localStorage.setItem('karto_standalone_orders_' + store.id, JSON.stringify(localOrders.slice(0, 20))); } catch {}
+            confirmedOrder = receipt;
             cart = [];
             appliedCoupon = null;
             saveCart();
@@ -1297,23 +2213,67 @@ export async function buildStandaloneStorefrontHtml(
       searchQuery = e.target.value;
       renderProducts();
     });
+    document.getElementById('navCmdSearch').addEventListener('input', (e) => {
+      searchQuery = e.target.value;
+      document.getElementById('searchInput').value = searchQuery;
+      renderProducts();
+    });
     document.getElementById('sortSelect').addEventListener('change', (e) => {
       sortMode = e.target.value;
       renderProducts();
     });
     document.getElementById('bagOpenBtn').addEventListener('click', () => {
-      step = 'bag';
-      window.openBag();
+      drawerTab = 'bag'; step = 'bag'; window.openBag();
     });
+    document.getElementById('wishOpenBtn').addEventListener('click', () => {
+      drawerTab = 'saved'; step = 'bag'; window.openBag();
+    });
+    document.getElementById('tabBagBtn').addEventListener('click', () => {
+      drawerTab = 'bag'; step = 'bag'; renderDrawer();
+    });
+    document.getElementById('tabWishBtn').addEventListener('click', () => {
+      drawerTab = 'saved'; renderDrawer();
+    });
+    document.getElementById('accountOpenBtn').addEventListener('click', () => window.openAccountModal());
     document.getElementById('trackOpenBtn').addEventListener('click', () => {
       document.getElementById('trackModal').classList.add('open');
     });
+
+    // Mobile dock triggers
+    document.getElementById('dockSavedBtn').addEventListener('click', () => {
+      drawerTab = 'saved'; step = 'bag'; window.openBag();
+    });
+    document.getElementById('dockAccountBtn').addEventListener('click', () => window.openAccountModal());
+    document.getElementById('dockTrackBtn').addEventListener('click', () => {
+      document.getElementById('trackModal').classList.add('open');
+    });
+    document.getElementById('dockBagBtn').addEventListener('click', () => {
+      drawerTab = 'bag'; step = 'bag'; window.openBag();
+    });
+
+    // Backdrop click-to-close + Escape key
+    ['pdpModal', 'trackModal', 'accountModal', 'bagDrawer'].forEach(id => {
+      document.getElementById(id).addEventListener('click', (e) => {
+        if (e.target.id === id) document.getElementById(id).classList.remove('open');
+      });
+    });
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        ['pdpModal', 'trackModal', 'accountModal', 'bagDrawer'].forEach(id => {
+          document.getElementById(id).classList.remove('open');
+        });
+      }
+    });
+
     document.getElementById('trackForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       const code = document.getElementById('trackCodeInput').value.trim().toUpperCase();
       const resBox = document.getElementById('trackResult');
+      const localMatch = localOrders.find(o => o.orderNumber === code);
       if (!db || !firestoreApi) {
-        resBox.textContent = 'Live order tracking requires hosting this file over HTTP/HTTPS.';
+        resBox.innerHTML = localMatch
+          ? '<strong>' + esc(localMatch.orderNumber) + '</strong> · Status: <strong>' + esc(localMatch.status || 'Pending') + '</strong> · Total: <span class="mono">' + fmt(localMatch.total) + '</span>'
+          : 'Live order tracking requires hosting this file over HTTP/HTTPS.';
         return;
       }
       resBox.textContent = 'Checking...';
@@ -1329,10 +2289,12 @@ export async function buildStandaloneStorefrontHtml(
       }
     });
 
-    renderStaticHeader();
+    renderArchitectureShell();
     renderCategories();
     renderProducts();
     updateBagCount();
+    updateWishlistUI(false);
+    updateAccountHeaderUI();
     initLiveFirestore();
   </script>
 </body>

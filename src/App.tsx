@@ -28,6 +28,7 @@ import { LiveStorefront } from './components/LiveStorefront';
 import { AdminDashboard } from './components/AdminDashboard';
 import { PlatformAdminView } from './components/PlatformAdminView';
 import { OwnerAccessModal } from './components/OwnerAccessModal';
+import { AccountProfileView } from './components/AccountProfileView';
 import { IntroSplash } from './components/IntroSplash';
 import { CuteGuideBot, GUIDE_STORAGE_KEY } from './components/CuteGuideBot';
 
@@ -352,12 +353,14 @@ function AppContent({ introDone }: { introDone: boolean }) {
     }
   };
 
-  const handleSignOut = async () => {
+  const handleSignOut = async (stayOnRoute = false) => {
     await signOut(auth);
     setOwnerSessionToken(null);
     setOwnerModalOpen(false);
     setEditingProfile(false);
-    navigate('/');
+    if (stayOnRoute !== true) {
+      navigate('/');
+    }
   };
 
   const handleOwnerUnlocked = useCallback(
@@ -375,12 +378,25 @@ function AppContent({ introDone }: { introDone: boolean }) {
   );
 
   const renderMainView = () => {
-    // Public Storefront Route: accessible to anyone without signing in
+    // Public Storefront Route: browsing is open to all; checkout prompts Crecker Studio sign-in automatically
     if (route.type === 'store') {
       return (
         <LiveStorefront
           slug={route.slug}
           currentUserId={user?.uid}
+          currentUser={user}
+          authReady={authReady}
+          signingIn={signingIn}
+          authError={authError}
+          isAccountSuspended={Boolean(suspension && !isPlatformAdmin)}
+          suspensionNotice={suspension}
+          onGoogleSignIn={handleSignIn}
+          onAppleSignIn={handleAppleSignIn}
+          onEmailSignIn={handleEmailSignIn}
+          onEmailSignUp={handleEmailSignUp}
+          onPasswordReset={handlePasswordReset}
+          onSignOut={() => handleSignOut(true)}
+          onClearAuthError={() => setAuthError('')}
           onNavigateStudio={() => navigate('/')}
           onNavigateAdmin={(storeId) => navigate(`/admin/${storeId}`)}
         />
@@ -450,7 +466,7 @@ function AppContent({ introDone }: { introDone: boolean }) {
 
             <button
               type="button"
-              onClick={handleSignOut}
+              onClick={() => void handleSignOut(false)}
               className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-[#0D1016] rounded-xl hover:bg-[#1C222E] transition-colors cursor-pointer"
             >
               <LogOut className="w-4 h-4" />
@@ -512,7 +528,9 @@ function AppContent({ introDone }: { introDone: boolean }) {
         ? `${currentStore?.brandName || 'Store'} · Admin`
         : effectiveMode === 'stores'
           ? 'Storefronts'
-          : 'Builder Studio';
+          : effectiveMode === 'account'
+            ? 'Account Profile'
+            : 'Builder Studio';
 
     const headerAction =
       effectiveMode !== 'studio' ? (
@@ -558,7 +576,7 @@ function AppContent({ introDone }: { introDone: boolean }) {
         }}
         onOpenLiveStore={(slug) => navigate(`/store/${slug}`)}
         onEditProfile={() => setEditingProfile(true)}
-        onSignOut={handleSignOut}
+        onSignOut={() => void handleSignOut(false)}
         onStartGuide={
           effectiveMode === 'studio' ? () => setGuideOpen(true) : undefined
         }
@@ -582,11 +600,23 @@ function AppContent({ introDone }: { introDone: boolean }) {
           <AdminDashboard
             storeId={effectiveStoreId}
             ownerId={user.uid}
+            ownerStores={stores}
             onBackToStudio={() => {
               setWorkspaceMode('studio');
               navigate('/');
             }}
             onOpenStorefront={(slug) => navigate(`/store/${slug}`)}
+          />
+        ) : effectiveMode === 'account' ? (
+          <AccountProfileView
+            merchant={effectiveMerchant}
+            user={user}
+            stores={stores}
+            onOpenStorefront={(slug) => navigate(`/store/${slug}`)}
+            onOpenStoreAdmin={(storeId) => {
+              setActiveStoreId(storeId);
+              navigate(`/admin/${storeId}`);
+            }}
           />
         ) : (
           <BuilderStudio

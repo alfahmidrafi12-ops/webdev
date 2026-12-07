@@ -1,14 +1,17 @@
 import { useEffect, useState } from 'react';
 import {
+  ArrowLeft,
   CheckCircle2,
   Eye,
   EyeOff,
   KeyRound,
   Lock,
+  RefreshCw,
   ShieldAlert,
   ShieldCheck,
   X,
 } from 'lucide-react';
+import { auth } from '../lib/firebase';
 
 interface OwnerAccessModalProps {
   open: boolean;
@@ -37,6 +40,9 @@ export function OwnerAccessModal({
   const [serverMode, setServerMode] = useState<ServerMode>('unconfigured');
   const [passcodeInput, setPasscodeInput] = useState('');
   const [confirmPasscode, setConfirmPasscode] = useState('');
+  const [resetMode, setResetMode] = useState(false);
+  const [newPasscode, setNewPasscode] = useState('');
+  const [confirmNewPasscode, setConfirmNewPasscode] = useState('');
   const [showPasscode, setShowPasscode] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorText, setErrorText] = useState('');
@@ -48,6 +54,9 @@ export function OwnerAccessModal({
     setErrorText('');
     setPasscodeInput('');
     setConfirmPasscode('');
+    setNewPasscode('');
+    setConfirmNewPasscode('');
+    setResetMode(false);
     setShowPasscode(false);
     setVerifiedToken(null);
 
@@ -164,6 +173,71 @@ export function OwnerAccessModal({
     }
   };
 
+  const handleResetPasscode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorText('');
+
+    const cleanNew = newPasscode.trim();
+    if (cleanNew.length < 6) {
+      setErrorText('New passcode must be at least 6 characters.');
+      return;
+    }
+
+    if (cleanNew !== confirmNewPasscode.trim()) {
+      setErrorText('New passcode confirmation does not match.');
+      return;
+    }
+
+    if (!isPlatformAdmin || !auth.currentUser) {
+      setErrorText('Sign in with your verified Owner Google Account first.');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const firebaseIdToken = await auth.currentUser.getIdToken(true);
+      const resp = await fetch('/api/owner-access', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'reset',
+          newPasscode: cleanNew,
+          firebaseIdToken,
+        }),
+      });
+      const data = (await resp.json().catch(() => ({}))) as {
+        ok?: boolean;
+        token?: string;
+        mode?: 'env' | 'claimed';
+        error?: string;
+      };
+
+      if (!resp.ok || !data.ok || !data.token) {
+        setErrorText(data.error || 'Could not update owner passcode.');
+        return;
+      }
+
+      const modeOut = data.mode === 'claimed' ? 'claimed' : 'env';
+      setVerifiedToken(data.token);
+      setVerifiedMode(modeOut);
+      setNewPasscode('');
+      setConfirmNewPasscode('');
+      setResetMode(false);
+      onUnlocked(data.token, modeOut);
+    } catch {
+      setErrorText('Network error while setting new owner passcode.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const enterResetMode = () => {
+    setErrorText('');
+    setNewPasscode('');
+    setConfirmNewPasscode('');
+    setResetMode(true);
+  };
+
   const passcodePassed = Boolean(verifiedToken);
 
   return (
@@ -204,6 +278,123 @@ export function OwnerAccessModal({
               <div className="w-6 h-6 border-2 border-amber-300 border-t-transparent rounded-full animate-spin" />
               <p className="text-xs text-slate-400">Checking security gate...</p>
             </div>
+          ) : !passcodePassed && resetMode ? (
+            <div className="space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setResetMode(false);
+                    setErrorText('');
+                  }}
+                  className="inline-flex items-center gap-1.5 text-xs text-slate-300 hover:text-white cursor-pointer"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <span>Back to Passcode</span>
+                </button>
+                <span className="text-[11px] text-amber-300 font-medium">Reset Passcode</span>
+              </div>
+
+              {!isPlatformAdmin ? (
+                <div className="space-y-3">
+                  <div className="rounded-xl bg-white/[0.04] border border-white/10 p-3.5 text-xs text-slate-300 leading-relaxed space-y-1.5">
+                    <p className="font-semibold text-white">Verify Owner Google Account First</p>
+                    <p>
+                      To set a new Owner Passcode, sign in with your verified platform owner Google account.
+                    </p>
+                    {currentUserEmail && (
+                      <p className="text-[11px] text-amber-300 font-mono-tabular">
+                        Signed in as: {currentUserEmail}
+                      </p>
+                    )}
+                  </div>
+                  {errorText && (
+                    <div className="rounded-xl bg-rose-500/15 border border-rose-400/30 px-3.5 py-2.5 text-xs text-rose-200 flex items-center gap-2">
+                      <ShieldAlert className="w-4 h-4 text-rose-300 shrink-0" />
+                      <span>{errorText}</span>
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    disabled={signingInGoogle}
+                    onClick={onGoogleSignIn}
+                    className="w-full min-h-[44px] px-4 py-2.5 text-xs font-semibold bg-white text-[#0D1016] hover:bg-slate-100 disabled:opacity-50 rounded-xl transition-colors cursor-pointer"
+                  >
+                    {signingInGoogle ? 'Opening Google Sign-In...' : 'Sign In as Owner Google Account'}
+                  </button>
+                </div>
+              ) : (
+                <form onSubmit={handleResetPasscode} className="space-y-4">
+                  <div className="rounded-xl bg-emerald-500/10 border border-emerald-400/25 px-3.5 py-2.5 text-xs text-emerald-200 flex items-center gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-300 shrink-0" />
+                    <span className="truncate">Owner verified: {currentUserEmail}</span>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-medium text-slate-300 mb-1.5">
+                      New Owner Passcode
+                    </label>
+                    <div className="relative">
+                      <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                      <input
+                        type={showPasscode ? 'text' : 'password'}
+                        autoFocus
+                        required
+                        minLength={6}
+                        maxLength={128}
+                        value={newPasscode}
+                        onChange={(e) => setNewPasscode(e.target.value)}
+                        placeholder="Minimum 6 characters"
+                        className="w-full min-h-[44px] pl-10 pr-10 py-2 text-sm bg-[#141923] border border-white/15 rounded-xl text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-400"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPasscode((v) => !v)}
+                        aria-label={showPasscode ? 'Hide passcode' : 'Show passcode'}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white cursor-pointer"
+                      >
+                        {showPasscode ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-medium text-slate-300 mb-1.5">
+                      Confirm New Passcode
+                    </label>
+                    <div className="relative">
+                      <KeyRound className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                      <input
+                        type={showPasscode ? 'text' : 'password'}
+                        required
+                        minLength={6}
+                        maxLength={128}
+                        value={confirmNewPasscode}
+                        onChange={(e) => setConfirmNewPasscode(e.target.value)}
+                        placeholder="Re-enter new passcode"
+                        className="w-full min-h-[44px] pl-10 pr-4 py-2 text-sm bg-[#141923] border border-white/15 rounded-xl text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-400"
+                      />
+                    </div>
+                  </div>
+
+                  {errorText && (
+                    <div className="rounded-xl bg-rose-500/15 border border-rose-400/30 px-3.5 py-2.5 text-xs text-rose-200 flex items-center gap-2">
+                      <ShieldAlert className="w-4 h-4 text-rose-300 shrink-0" />
+                      <span>{errorText}</span>
+                    </div>
+                  )}
+
+                  <button
+                    type="submit"
+                    disabled={submitting}
+                    className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold bg-amber-400 text-[#0D1016] hover:bg-amber-300 disabled:opacity-50 rounded-xl transition-colors cursor-pointer"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${submitting ? 'animate-spin' : ''}`} />
+                    <span>{submitting ? 'Saving Passcode...' : 'Save New Passcode & Unlock'}</span>
+                  </button>
+                </form>
+              )}
+            </div>
           ) : !passcodePassed ? (
             <form onSubmit={handleSubmitPasscode} className="space-y-4">
               <div className="rounded-xl bg-white/[0.04] border border-white/10 p-3.5 text-xs text-slate-300 leading-relaxed">
@@ -221,9 +412,20 @@ export function OwnerAccessModal({
               </div>
 
               <div>
-                <label className="block text-[11px] font-medium text-slate-300 mb-1.5">
-                  {serverMode === 'unconfigured' ? 'Create Owner Passcode' : 'Owner Passcode'}
-                </label>
+                <div className="flex items-center justify-between gap-2 mb-1.5">
+                  <label className="block text-[11px] font-medium text-slate-300">
+                    {serverMode === 'unconfigured' ? 'Create Owner Passcode' : 'Owner Passcode'}
+                  </label>
+                  {serverMode !== 'unconfigured' && (
+                    <button
+                      type="button"
+                      onClick={enterResetMode}
+                      className="text-[11px] font-medium text-amber-300 hover:text-amber-200 cursor-pointer"
+                    >
+                      Set New Passcode
+                    </button>
+                  )}
+                </div>
                 <div className="relative">
                   <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                   <input
@@ -270,9 +472,20 @@ export function OwnerAccessModal({
               )}
 
               {errorText && (
-                <div className="rounded-xl bg-rose-500/15 border border-rose-400/30 px-3.5 py-2.5 text-xs text-rose-200 flex items-center gap-2">
-                  <ShieldAlert className="w-4 h-4 text-rose-300 shrink-0" />
-                  <span>{errorText}</span>
+                <div className="rounded-xl bg-rose-500/15 border border-rose-400/30 px-3.5 py-2.5 text-xs text-rose-200 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <ShieldAlert className="w-4 h-4 text-rose-300 shrink-0" />
+                    <span>{errorText}</span>
+                  </div>
+                  {serverMode !== 'unconfigured' && (
+                    <button
+                      type="button"
+                      onClick={enterResetMode}
+                      className="shrink-0 px-2.5 py-1 rounded-lg bg-amber-400/20 hover:bg-amber-400/30 border border-amber-300/40 text-amber-200 font-semibold text-[11px] cursor-pointer"
+                    >
+                      Set New Pass
+                    </button>
+                  )}
                 </div>
               )}
 
@@ -287,6 +500,16 @@ export function OwnerAccessModal({
                     ? 'Set Passcode & Unlock'
                     : 'Verify & Unlock Console'}
               </button>
+
+              {serverMode !== 'unconfigured' && (
+                <button
+                  type="button"
+                  onClick={enterResetMode}
+                  className="w-full py-1.5 text-[11px] font-medium text-slate-400 hover:text-amber-300 transition-colors cursor-pointer"
+                >
+                  Forgot passcode? Set a new passcode
+                </button>
+              )}
             </form>
           ) : (
             <div className="space-y-4">

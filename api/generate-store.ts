@@ -113,14 +113,19 @@ function extractFriendlyErrorMessage(err: unknown, fallback: string): string {
 }
 
 function isTransientError(err: unknown): boolean {
-  const msg = err instanceof Error ? err.message : String(err || '');
+  const msg = (err instanceof Error ? err.message : String(err || '')).toLowerCase();
   return (
     msg.includes('503') ||
-    msg.includes('UNAVAILABLE') ||
+    msg.includes('unavailable') ||
+    msg.includes('high demand') ||
+    msg.includes('overloaded') ||
+    msg.includes('temporarily') ||
     msg.includes('429') ||
-    msg.includes('RESOURCE_EXHAUSTED') ||
-    msg.includes('ECONNRESET') ||
-    msg.includes('ETIMEDOUT') ||
+    msg.includes('resource_exhausted') ||
+    msg.includes('deadline_exceeded') ||
+    msg.includes('internal') ||
+    msg.includes('econnreset') ||
+    msg.includes('etimedout') ||
     msg.includes('fetch failed')
   );
 }
@@ -132,9 +137,9 @@ async function generateWithRetry(
 ) {
   const attempts: Array<{ model: string; thinkingLevel: ThinkingLevel; delayMs: number }> = [
     { model: 'gemini-4-hydrogen', thinkingLevel: ThinkingLevel.LOW, delayMs: 0 },
-    { model: 'gemini-4-hydrogen', thinkingLevel: ThinkingLevel.LOW, delayMs: 650 },
-    { model: 'gemini-3.1-flash-lite', thinkingLevel: ThinkingLevel.MINIMAL, delayMs: 900 },
-    { model: 'gemini-3.1-flash-lite', thinkingLevel: ThinkingLevel.MINIMAL, delayMs: 1400 },
+    { model: 'gemini-3.1-flash-lite', thinkingLevel: ThinkingLevel.MINIMAL, delayMs: 450 },
+    { model: 'gemini-4-hydrogen', thinkingLevel: ThinkingLevel.LOW, delayMs: 900 },
+    { model: 'gemini-3.1-flash-lite', thinkingLevel: ThinkingLevel.MINIMAL, delayMs: 1300 },
   ];
 
   let lastError: unknown;

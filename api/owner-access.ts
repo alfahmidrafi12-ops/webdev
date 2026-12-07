@@ -8,6 +8,7 @@ interface StoredPasscodeRecord {
   salt: string;
   hash: string;
   createdAt: number;
+  overrideEnv?: boolean;
 }
 
 interface FailureWindow {
@@ -17,13 +18,112 @@ interface FailureWindow {
 
 const PASSCODE_FILE = path.join(os.tmpdir(), 'crecker_owner_pass.json');
 const HMAC_KEY_FILE = path.join(os.tmpdir(), 'crecker_owner_hmac.key');
+const GOOGLE_CERTS_URL =
+  'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com';
 const TOKEN_TTL_MS = 2 * 60 * 60 * 1000;
 const RATE_WINDOW_MS = 60 * 1000;
 const MAX_FAILURES_PER_WINDOW = 8;
 
 let cachedPassRecord: StoredPasscodeRecord | null = null;
 let cachedHmacKey: Buffer | null = null;
+let cachedGoogleCerts: { certs: Record<string, string>; expiresAt: number } | null = null;
 const failureMap = new Map<string, FailureWindow>();
+
+function getFirebaseProjectId(): string {
+  const fromEnv = (process.env.FIREBASE_PROJECT_ID || '').trim();
+  if (fromEnv) return fromEnv;
+  try {
+    const cfgPath = path.resolve(process.cwd(), 'firebase-applet-config.json');
+    if (fs.existsSync(cfgPath)) {
+      const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8')) as { projectId?: string };
+      if (typeof cfg.projectId === 'string' && cfg.projectId.trim()) {
+        return cfg.projectId.trim();
+      }
+    }
+  } catch {
+    // fallback below
+  }
+  return 'gen-lang-client-0150731776';
+}
+
+function getPlatformAdminEmail(): string {
+  return (process.env.PLATFORM_ADMIN_EMAIL || 'alfahmidrafi2@gmail.com').trim().toLowerCase();
+}
+
+async function fetchGooglePublicCerts(forceRefresh = false): Promise<Record<string, string>> {
+  const now = Date.now();
+  if (!forceRefresh && cachedGoogleCerts && now < cachedGoogleCerts.expiresAt) {
+    return cachedGoogleCerts.certs;
+  }
+  const resp = await fetch(GOOGLE_CERTS_URL);
+  if (!resp.ok) {
+    throw new Error('Unable to fetch Google public certificates.');
+  }
+  const certs = (await resp.json()) as Record<string, string>;
+  const cacheControl = resp.headers.get('cache-control') || '';
+  const maxAgeMatch = /max-age=(\d+)/i.exec(cacheControl);
+  const ttlSec = maxAgeMatch ? Math.min(Math.max(Number(maxAgeMatch[1]), 60), 21600) : 3600;
+  cachedGoogleCerts = {
+    certs,
+    expiresAt: now + ttlSec * 1000,
+  };
+  return certs;
+}
+
+async function verifyPlatformOwnerFirebaseToken(idToken: string): Promise<boolean> {
+  if (!idToken || typeof idToken !== 'string') return false;
+  const parts = idToken.trim().split('.');
+  if (parts.length !== 3) return false;
+  const [headerB64, payloadB64, sigB64] = parts;
+  if (!headerB64 || !payloadB64 || !sigB64) return false;
+
+  try {
+    const header = JSON.parse(Buffer.from(headerB64, 'base64url').toString('utf8')) as {
+      alg?: string;
+      kid?: string;
+    };
+    const payload = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8')) as {
+      aud?: string;
+      iss?: string;
+      sub?: string;
+      exp?: number;
+      iat?: number;
+      email?: string;
+      email_verified?: boolean;
+    };
+
+    if (header.alg !== 'RS256' || typeof header.kid !== 'string' || !header.kid) {
+      return false;
+    }
+
+    let certs = await fetchGooglePublicCerts(false);
+    let certPem = certs[header.kid];
+    if (!certPem) {
+      certs = await fetchGooglePublicCerts(true);
+      certPem = certs[header.kid];
+    }
+    if (!certPem) return false;
+
+    const verifier = crypto.createVerify('RSA-SHA256');
+    verifier.update(`${headerB64}.${payloadB64}`);
+    verifier.end();
+    const signatureValid = verifier.verify(certPem, Buffer.from(sigB64, 'base64url'));
+    if (!signatureValid) return false;
+
+    const projectId = getFirebaseProjectId();
+    const nowSec = Math.floor(Date.now() / 1000);
+    if (payload.aud !== projectId) return false;
+    if (payload.iss !== `https://securetoken.google.com/${projectId}`) return false;
+    if (typeof payload.sub !== 'string' || !payload.sub) return false;
+    if (typeof payload.exp !== 'number' || payload.exp <= nowSec) return false;
+    if (typeof payload.iat !== 'number' || payload.iat > nowSec + 300) return false;
+
+    const email = typeof payload.email === 'string' ? payload.email.trim().toLowerCase() : '';
+    return email === getPlatformAdminEmail() && payload.email_verified === true;
+  } catch {
+    return false;
+  }
+}
 
 function sendJson(res: ServerResponse, statusCode: number, payload: unknown) {
   res.statusCode = statusCode;
@@ -98,6 +198,7 @@ function getClaimedRecord(): StoredPasscodeRecord | null {
           salt: parsed.salt,
           hash: parsed.hash,
           createdAt: Number(parsed.createdAt) || Date.now(),
+          overrideEnv: Boolean(parsed.overrideEnv),
         };
         return cachedPassRecord;
       }
@@ -108,13 +209,17 @@ function getClaimedRecord(): StoredPasscodeRecord | null {
   return null;
 }
 
-function saveClaimedRecord(passcode: string): StoredPasscodeRecord {
+function saveClaimedRecord(
+  passcode: string,
+  options?: { overrideEnv?: boolean }
+): StoredPasscodeRecord {
   const salt = crypto.randomBytes(16).toString('hex');
   const hash = crypto.scryptSync(passcode, salt, 64).toString('hex');
   const record: StoredPasscodeRecord = {
     salt,
     hash,
     createdAt: Date.now(),
+    overrideEnv: Boolean(options?.overrideEnv),
   };
   cachedPassRecord = record;
   try {
@@ -205,10 +310,14 @@ function verifySessionToken(authHeader: string | undefined): boolean {
 }
 
 function getAccessMode(): 'env' | 'claimed' | 'unconfigured' {
+  const claimed = getClaimedRecord();
+  if (claimed?.overrideEnv) {
+    return 'claimed';
+  }
   if ((process.env.OWNER_ADMIN_PASSCODE || '').trim()) {
     return 'env';
   }
-  if (getClaimedRecord()) {
+  if (claimed) {
     return 'claimed';
   }
   return 'unconfigured';
@@ -267,6 +376,28 @@ export default async function handler(
     const passcode = typeof body.passcode === 'string' ? body.passcode.trim() : '';
     const newPasscode = typeof body.newPasscode === 'string' ? body.newPasscode.trim() : '';
 
+    if (action === 'reset') {
+      if (newPasscode.length < 6 || newPasscode.length > 128) {
+        sendJson(res, 400, { error: 'New passcode must be between 6 and 128 characters.' });
+        return;
+      }
+      const firebaseIdToken =
+        typeof body.firebaseIdToken === 'string' ? body.firebaseIdToken.trim() : '';
+      const verifiedOwner = await verifyPlatformOwnerFirebaseToken(firebaseIdToken);
+      if (!verifiedOwner) {
+        recordFailure(clientKey);
+        sendJson(res, 401, {
+          error: 'Sign in with your verified Owner Google Account to set a new passcode.',
+        });
+        return;
+      }
+      saveClaimedRecord(newPasscode, { overrideEnv: true });
+      clearFailures(clientKey);
+      const { token, expiresAt } = signSessionToken();
+      sendJson(res, 200, { ok: true, token, expiresAt, mode: 'claimed' });
+      return;
+    }
+
     if (passcode.length < 6 || passcode.length > 128) {
       sendJson(res, 400, { error: 'Passcode must be between 6 and 128 characters.' });
       return;
@@ -312,7 +443,7 @@ export default async function handler(
         sendJson(res, 400, { error: 'New passcode must be between 6 and 128 characters.' });
         return;
       }
-      saveClaimedRecord(newPasscode);
+      saveClaimedRecord(newPasscode, { overrideEnv: record.overrideEnv });
     }
 
     clearFailures(clientKey);

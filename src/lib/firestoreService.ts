@@ -4,6 +4,7 @@ import {
   doc,
   getDoc,
   getDocs,
+  limit,
   onSnapshot,
   query,
   serverTimestamp,
@@ -13,7 +14,7 @@ import {
   writeBatch,
   Unsubscribe,
 } from 'firebase/firestore';
-import { db, handleFirestoreError, OperationType } from './firebase';
+import { auth, db, handleFirestoreError, OperationType } from './firebase';
 import {
   ActiveSuspension,
   CouponData,
@@ -27,6 +28,7 @@ import {
   PaymentMethod,
   ProductData,
   ReviewData,
+  StoreArchitecture,
   StoreData,
   StoreFeatures,
   StoreFontPair,
@@ -183,6 +185,7 @@ export async function createStoreWithProducts(params: {
   stylePreset: StylePreset;
   fontPair?: StoreFontPair;
   heroLayout?: HeroLayout;
+  architecture?: StoreArchitecture;
   category: string;
   currency: CurrencyCode;
   features: StoreFeatures;
@@ -243,6 +246,7 @@ export async function createStoreWithProducts(params: {
     stylePreset: params.stylePreset,
     ...(params.fontPair ? { fontPair: params.fontPair } : {}),
     ...(params.heroLayout ? { heroLayout: params.heroLayout } : {}),
+    ...(params.architecture ? { architecture: params.architecture } : {}),
     category: cleanCategory,
     currency: params.currency,
     features: {
@@ -404,6 +408,7 @@ export async function updateStoreDetails(
       | 'stylePreset'
       | 'fontPair'
       | 'heroLayout'
+      | 'architecture'
       | 'category'
       | 'currency'
       | 'features'
@@ -603,9 +608,39 @@ export function subscribeToStoreOrders(
   );
 }
 
+export function subscribeToCustomerOrders(
+  storeId: string,
+  customerUid: string,
+  onData: (orders: OrderData[]) => void,
+  onError?: (err: unknown) => void
+): Unsubscribe {
+  const path = `stores/${storeId}/orders`;
+  const q = query(
+    collection(db, 'stores', storeId, 'orders'),
+    where('customerUid', '==', customerUid),
+    limit(50)
+  );
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const list = snapshot.docs.map((d) => d.data() as OrderData);
+      list.sort((a, b) => getTimestampMillis(b.createdAt) - getTimestampMillis(a.createdAt));
+      onData(list);
+    },
+    (err) => {
+      if (onError) {
+        onError(err);
+      } else {
+        handleFirestoreError(err, OperationType.LIST, path);
+      }
+    }
+  );
+}
+
 export async function placeCustomerOrder(params: {
   storeId: string;
   ownerId: string;
+  customerUid?: string;
   currency: CurrencyCode;
   customerName: string;
   customerEmail: string;
@@ -622,6 +657,11 @@ export async function placeCustomerOrder(params: {
   total: number;
   notes: string;
 }): Promise<OrderData> {
+  const activeUid = params.customerUid || auth.currentUser?.uid;
+  if (!activeUid) {
+    throw new Error('Please sign in to your Crecker Studio account to place an order.');
+  }
+
   const orderId = sanitizeId(generateId('ord'));
   const orderNumber = `ORD-${Math.floor(1000 + Math.random() * 9000)}`;
   const path = `stores/${params.storeId}/orders/${orderId}`;
@@ -640,6 +680,7 @@ export async function placeCustomerOrder(params: {
     orderNumber,
     storeId: params.storeId,
     ownerId: params.ownerId,
+    customerUid: activeUid,
     customerName: ensureMinLen(params.customerName, 1, 'Customer', 120),
     customerEmail: ensureMinLen(params.customerEmail, 3, 'customer@example.com', 160),
     customerPhone: ensureMinLen(params.customerPhone, 3, '000', 40),
@@ -1225,3 +1266,50 @@ export async function adminSetStorePublished(
     handleFirestoreError(err, OperationType.UPDATE, path);
   }
 }
+
+export async function fetchMerchantOrdersForPhoneLookup(
+  ownerId: string,
+  knownStoreIds: string[] = []
+): Promise<OrderData[]> {
+  if (!auth.currentUser || auth.currentUser.uid !== ownerId) {
+    return [];
+  }
+
+  let targetStoreIds = Array.from(new Set(knownStoreIds.filter(Boolean))).slice(0, 20);
+  if (targetStoreIds.length === 0) {
+    const storesPath = 'stores';
+    try {
+      const storeSnap = await getDocs(
+        query(collection(db, 'stores'), where('ownerId', '==', ownerId), limit(20))
+      );
+      targetStoreIds = storeSnap.docs.map((d) => d.id);
+    } catch (err) {
+      handleFirestoreError(err, OperationType.LIST, storesPath);
+    }
+  }
+
+  if (targetStoreIds.length === 0) return [];
+
+  const perStoreResults = await Promise.all(
+    targetStoreIds.map(async (sId) => {
+      const path = `stores/${sId}/orders`;
+      try {
+        const snap = await getDocs(
+          query(
+            collection(db, 'stores', sId, 'orders'),
+            where('ownerId', '==', ownerId),
+            limit(150)
+          )
+        );
+        return snap.docs.map((d) => d.data() as OrderData);
+      } catch (err) {
+        handleFirestoreError(err, OperationType.LIST, path);
+      }
+    })
+  );
+
+  const combined = perStoreResults.flat();
+  combined.sort((a, b) => getTimestampMillis(b.createdAt) - getTimestampMillis(a.createdAt));
+  return combined;
+}
+
