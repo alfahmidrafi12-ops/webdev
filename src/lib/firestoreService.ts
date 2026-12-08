@@ -170,8 +170,20 @@ export async function resolveAvailableSlug(brandName: string): Promise<string> {
   } catch {
     // If permission denied (unpublished store owned by another user), append suffix
   }
-  const suffix = Math.random().toString(36).slice(2, 6);
+  const suffix = Math.random().toString(36).slice(2, 6).replace(/[^a-z0-9]/g, '') || '101';
   return `${base.slice(0, 68)}-${suffix}`;
+}
+
+function safeFinitePrice(val: unknown): number {
+  const num = Number(val);
+  if (!Number.isFinite(num) || num < 0) return 0;
+  return Math.round(num * 100) / 100;
+}
+
+function safeNonNegativeInt(val: unknown): number {
+  const num = Number(val);
+  if (!Number.isFinite(num) || num < 0) return 0;
+  return Math.round(num);
 }
 
 export async function createStoreWithProducts(params: {
@@ -212,16 +224,21 @@ export async function createStoreWithProducts(params: {
     imageUrl: string;
   }>;
 }): Promise<StoreData> {
+  const currentUser = auth.currentUser;
+  if (!currentUser || currentUser.isAnonymous) {
+    throw new Error('Please sign in with your merchant account before publishing a storefront.');
+  }
+  const effectiveOwnerId = currentUser.uid;
   const slug = await resolveAvailableSlug(params.brandName);
   const storePath = `stores/${slug}`;
 
-  const cleanBrand = ensureMinLen(params.brandName, 1, 'My Store', 80);
-  const cleanCategory = ensureMinLen(params.category, 2, 'General Store', 80);
+  const cleanBrand = ensureMinLen(params.brandName || '', 1, 'My Store', 80);
+  const cleanCategory = ensureMinLen(params.category || '', 2, 'General Store', 80);
 
   const safeCategories = Array.from(
     new Set(
-      params.categories
-        .map((c) => c.trim().slice(0, 60))
+      (params.categories || [])
+        .map((c) => String(c || '').trim().slice(0, 60))
         .filter((c) => c.length >= 1)
     )
   ).slice(0, 8);
@@ -236,12 +253,12 @@ export async function createStoreWithProducts(params: {
   const storeDocData: StoreData = {
     id: slug,
     slug,
-    ownerId: params.ownerId,
+    ownerId: effectiveOwnerId,
     brandName: cleanBrand,
-    tagline: ensureMinLen(params.tagline, 1, `${cleanBrand} essentials`, 160),
-    logoType: params.logoType,
-    logoIcon: params.logoIcon.slice(0, 40),
-    logoUrl: params.logoUrl.slice(0, 290000),
+    tagline: ensureMinLen(params.tagline || '', 1, `${cleanBrand} essentials`, 160),
+    logoType: params.logoType === 'image' ? 'image' : 'icon',
+    logoIcon: String(params.logoIcon || 'ShoppingBag').slice(0, 40),
+    logoUrl: String(params.logoUrl || '').slice(0, 290000),
     accentColor: safeAccent,
     stylePreset: params.stylePreset,
     ...(params.fontPair ? { fontPair: params.fontPair } : {}),
@@ -250,19 +267,19 @@ export async function createStoreWithProducts(params: {
     category: cleanCategory,
     currency: params.currency,
     features: {
-      freeShippingBar: Boolean(params.features.freeShippingBar),
-      flashSaleBanner: Boolean(params.features.flashSaleBanner),
-      expressCheckout: Boolean(params.features.expressCheckout),
-      whatsappSupport: Boolean(params.features.whatsappSupport),
+      freeShippingBar: Boolean(params.features?.freeShippingBar),
+      flashSaleBanner: Boolean(params.features?.flashSaleBanner),
+      expressCheckout: Boolean(params.features?.expressCheckout),
+      whatsappSupport: Boolean(params.features?.whatsappSupport),
     },
-    whatsappNumber: params.whatsappNumber.trim().slice(0, 40),
-    heroTitle: ensureMinLen(params.heroTitle, 2, `${cleanBrand} Collection`, 140),
-    heroSubtitle: ensureMinLen(params.heroSubtitle, 2, `${cleanBrand} curated storefront.`, 320),
-    heroCta: ensureMinLen(params.heroCta, 1, 'Shop Collection', 50),
-    heroImage: params.heroImage.slice(0, 290000),
-    brandStoryHeadline: ensureMinLen(params.brandStoryHeadline, 2, `Crafted by ${cleanBrand}`, 140),
-    brandStoryBody: ensureMinLen(params.brandStoryBody, 2, `Designed for everyday use by ${cleanBrand}.`, 1200),
-    announcementText: params.announcementText.trim().slice(0, 160),
+    whatsappNumber: String(params.whatsappNumber || '').trim().slice(0, 40),
+    heroTitle: ensureMinLen(params.heroTitle || '', 2, `${cleanBrand} Collection`, 140),
+    heroSubtitle: ensureMinLen(params.heroSubtitle || '', 2, `${cleanBrand} curated storefront.`, 320),
+    heroCta: ensureMinLen(params.heroCta || '', 1, 'Shop Collection', 50),
+    heroImage: String(params.heroImage || '').slice(0, 290000),
+    brandStoryHeadline: ensureMinLen(params.brandStoryHeadline || '', 2, `Crafted by ${cleanBrand}`, 140),
+    brandStoryBody: ensureMinLen(params.brandStoryBody || '', 2, `Designed for everyday use by ${cleanBrand}.`, 1200),
+    announcementText: String(params.announcementText || '').trim().slice(0, 160),
     categories: safeCategories,
     customDomain: '',
     published: true,
@@ -277,25 +294,25 @@ export async function createStoreWithProducts(params: {
   }
 
   const batch = writeBatch(db);
-  params.products.slice(0, 20).forEach((prod, index) => {
+  (params.products || []).slice(0, 20).forEach((prod, index) => {
     const productId = sanitizeId(`prod-${index + 1}-${Math.random().toString(36).slice(2, 7)}`);
     const productRef = doc(db, 'stores', slug, 'products', productId);
     const productPayload: ProductData = {
       id: productId,
       storeId: slug,
-      ownerId: params.ownerId,
-      name: ensureMinLen(prod.name, 1, `Item ${index + 1}`, 120),
-      description: ensureMinLen(prod.description, 1, 'Crafted for everyday utility.', 1200),
-      imageUrl: prod.imageUrl.slice(0, 290000),
-      price: Math.max(0, Number(prod.price) || 0),
-      compareAtPrice: Math.max(0, Number(prod.compareAtPrice) || 0),
-      stock: Math.max(0, Math.round(Number(prod.stock) || 0)),
-      sku: ensureMinLen(prod.sku, 1, `SKU-${101 + index}`, 60),
-      category: ensureMinLen(prod.category, 1, safeCategories[0], 80),
-      variants: (prod.variants || 'Standard').trim().slice(0, 160),
+      ownerId: effectiveOwnerId,
+      name: ensureMinLen(String(prod.name || ''), 1, `Item ${index + 1}`, 120),
+      description: ensureMinLen(String(prod.description || ''), 1, 'Crafted for everyday utility.', 1200),
+      imageUrl: String(prod.imageUrl || '').slice(0, 290000),
+      price: safeFinitePrice(prod.price),
+      compareAtPrice: safeFinitePrice(prod.compareAtPrice),
+      stock: safeNonNegativeInt(prod.stock),
+      sku: ensureMinLen(String(prod.sku || ''), 1, `SKU-${101 + index}`, 60),
+      category: ensureMinLen(String(prod.category || ''), 1, safeCategories[0], 80),
+      variants: String(prod.variants || 'Standard').trim().slice(0, 160),
       active: true,
       featured: Boolean(prod.featured),
-      badgeText: prod.badgeText.trim().slice(0, 40),
+      badgeText: String(prod.badgeText || '').trim().slice(0, 40),
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     };
@@ -307,7 +324,7 @@ export async function createStoreWithProducts(params: {
   batch.set(starterCouponRef, {
     id: 'WELCOME10',
     storeId: slug,
-    ownerId: params.ownerId,
+    ownerId: effectiveOwnerId,
     code: 'WELCOME10',
     discountType: 'percent',
     discountValue: 10,
@@ -320,6 +337,8 @@ export async function createStoreWithProducts(params: {
   try {
     await batch.commit();
   } catch (err) {
+    // Best-effort cleanup so failed batch doesn't leave an empty orphaned store
+    await deleteDoc(doc(db, 'stores', slug)).catch(() => undefined);
     handleFirestoreError(err, OperationType.CREATE, `stores/${slug}/products`);
   }
 

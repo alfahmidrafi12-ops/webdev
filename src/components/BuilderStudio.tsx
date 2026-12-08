@@ -1,8 +1,10 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
+  AlertCircle,
   Check,
   Copy,
+  Eye,
   ExternalLink,
   Globe,
   Heart,
@@ -10,6 +12,7 @@ import {
   Loader2,
   Monitor,
   Palette,
+  PenTool,
   Plus,
   Rocket,
   RotateCcw,
@@ -20,6 +23,7 @@ import {
   Store,
   Upload,
   User,
+  X,
 } from 'lucide-react';
 import {
   CurrencyCode,
@@ -62,10 +66,37 @@ interface BuilderStudioProps {
   onOpenAdmin: (storeId: string) => void;
 }
 
+const FEATURE_META: Array<{
+  key: keyof StoreFeatures;
+  label: string;
+  hint: string;
+}> = [
+  {
+    key: 'freeShippingBar',
+    label: 'Free Shipping Bar',
+    hint: 'Top threshold promo banner',
+  },
+  {
+    key: 'flashSaleBanner',
+    label: 'Flash Sale Banner',
+    hint: 'Active WELCOME10 drop bar',
+  },
+  {
+    key: 'expressCheckout',
+    label: 'Express Checkout',
+    hint: 'Fast 1-tap bag checkout flow',
+  },
+  {
+    key: 'whatsappSupport',
+    label: 'WhatsApp Support',
+    hint: 'Floating customer chat button',
+  },
+];
+
 function HeroLayoutWireframe({ layout, active }: { layout: HeroLayout; active: boolean }) {
-  const stroke = active ? 'bg-[#0D1016]' : 'bg-slate-400';
+  const stroke = active ? 'bg-[#0A0D12]' : 'bg-slate-400';
   const muted = active ? 'bg-slate-300' : 'bg-slate-200';
-  const block = active ? 'bg-amber-400/70 border border-amber-500/40' : 'bg-slate-200/80';
+  const block = active ? 'bg-amber-400/75 border border-amber-500/40' : 'bg-slate-200/80';
 
   if (layout === 'Cinematic') {
     return (
@@ -113,7 +144,6 @@ function HeroLayoutWireframe({ layout, active }: { layout: HeroLayout; active: b
       </div>
     );
   }
-  // Split default
   return (
     <div className="w-full h-11 rounded-lg bg-white border border-[#E4E2DC] p-1.5 grid grid-cols-2 gap-1.5">
       <div className="flex flex-col justify-center gap-1">
@@ -127,7 +157,7 @@ function HeroLayoutWireframe({ layout, active }: { layout: HeroLayout; active: b
 }
 
 function ArchitectureWireframe({ arch, active }: { arch: StoreArchitecture; active: boolean }) {
-  const stroke = active ? 'bg-[#0D1016]' : 'bg-slate-400';
+  const stroke = active ? 'bg-[#0A0D12]' : 'bg-slate-400';
   const muted = active ? 'bg-slate-300' : 'bg-slate-200';
   const accent = active ? 'bg-amber-400/75 border border-amber-500/40' : 'bg-slate-200/80';
 
@@ -199,7 +229,6 @@ function ArchitectureWireframe({ arch, active }: { arch: StoreArchitecture; acti
       </div>
     );
   }
-  // AtelierEditorial
   return (
     <div className="w-full h-12 rounded-lg bg-[#FAF8F4] border border-[#E4E2DC] p-1.5 flex flex-col justify-between">
       <div className="flex items-center justify-between">
@@ -260,6 +289,17 @@ export function BuilderStudio({
   const [copiedSlug, setCopiedSlug] = useState<string | null>(null);
   const [styleMoodFilter, setStyleMoodFilter] = useState<'all' | 'light' | 'dark'>('all');
 
+  const panel1Ref = useRef<HTMLElement | null>(null);
+  const panel2Ref = useRef<HTMLElement | null>(null);
+  const panel3Ref = useRef<HTMLElement | null>(null);
+
+  const scrollToPanel = (ref: React.RefObject<HTMLElement | null>) => {
+    setMobileBuilderPane('customize');
+    setTimeout(() => {
+      ref.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 30);
+  };
+
   const handleStyleChange = (preset: StylePreset) => {
     const cfg = STYLE_PRESETS[preset];
     setStylePreset(preset);
@@ -281,6 +321,7 @@ export function BuilderStudio({
     setArchitecture(cfg.defaultArchitecture);
     setLogoType('icon');
     setLogoIcon(tpl.logoIcon);
+    setErrorMsg('');
   };
 
   const handleLogoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -293,12 +334,13 @@ export function BuilderStudio({
       setLogoUrl(compressed);
       setLogoType('image');
     } catch (err) {
+      setMissingApiKey(false);
       setErrorMsg(formatAppError(err, 'Could not process logo image.'));
     }
   };
 
   const publishStoreFromPayload = async (generated: GeneratedStorePayload) => {
-    setGenerationStep('Publishing live storefront & starter promo code...');
+    setGenerationStep('Publishing live storefront & promo code...');
     const created = await createStoreWithProducts({
       ownerId: merchant.uid,
       brandName: brandName.trim(),
@@ -336,7 +378,7 @@ export function BuilderStudio({
     setMissingApiKey(false);
 
     if (!brandName.trim() || !tagline.trim() || category.trim().length < 2) {
-      setErrorMsg('Please provide a Brand Name, Tagline, and Store Category (at least 2 characters).');
+      setErrorMsg('Please enter a Brand Name, Tagline, and Store Category (at least 2 characters).');
       return;
     }
 
@@ -351,6 +393,7 @@ export function BuilderStudio({
       });
       await publishStoreFromPayload(starterPayload);
     } catch (err) {
+      setMissingApiKey(false);
       setErrorMsg(formatAppError(err, 'Could not publish starter storefront.'));
     } finally {
       setGenerating(false);
@@ -364,13 +407,14 @@ export function BuilderStudio({
     setMissingApiKey(false);
 
     if (!brandName.trim() || !tagline.trim() || category.trim().length < 2) {
-      setErrorMsg('Please provide a Brand Name, Tagline, and Store Category (at least 2 characters).');
+      setErrorMsg('Please enter a Brand Name, Tagline, and Store Category (at least 2 characters).');
       return;
     }
 
     setGenerating(true);
     setGenerationStep('Composing brand copy, variants & catalog...');
 
+    let stage: 'ai' | 'firestore' = 'ai';
     try {
       const response = await fetch('/api/generate-store', {
         method: 'POST',
@@ -394,8 +438,7 @@ export function BuilderStudio({
         trimmedBody.toLowerCase().startsWith('<html');
 
       if (looksLikeHtml || response.status === 404) {
-        // Hosting environment routed /api/generate-store to static SPA HTML or route is unavailable:
-        // Seamlessly build & publish a tailored starter storefront instead of blocking with an HTTP 200 error.
+        stage = 'firestore';
         setGenerationStep('Publishing tailored starter catalog & storefront...');
         const starterPayload = buildStarterStorePayload({
           brandName,
@@ -418,7 +461,7 @@ export function BuilderStudio({
         } catch {
           setMissingApiKey(true);
           throw new Error(
-            `Store generator returned an unexpected response (HTTP ${response.status}). You can retry or publish immediately with the Starter Catalog below.`
+            `Store generator returned an unexpected response (HTTP ${response.status}). You can retry or Quick Publish immediately.`
           );
         }
       }
@@ -436,6 +479,7 @@ export function BuilderStudio({
         );
       }
 
+      stage = 'firestore';
       if (!Array.isArray(data.products) || data.products.length === 0) {
         setGenerationStep('Publishing tailored starter catalog & storefront...');
         const starterPayload = buildStarterStorePayload({
@@ -452,8 +496,8 @@ export function BuilderStudio({
       const generated = data as GeneratedStorePayload;
       await publishStoreFromPayload(generated);
     } catch (err) {
-      setMissingApiKey(true);
-      setErrorMsg(formatAppError(err, 'Something went wrong while generating your store.'));
+      setMissingApiKey(stage === 'ai');
+      setErrorMsg(formatAppError(err, 'Something went wrong while publishing your store.'));
     } finally {
       setGenerating(false);
       setGenerationStep('');
@@ -511,6 +555,7 @@ export function BuilderStudio({
     Number(brandName.trim().length >= 1) +
     Number(category.trim().length >= 2) +
     Number(tagline.trim().length >= 2);
+  const currencyInfo = CURRENCY_OPTIONS.find((c) => c.code === currency);
 
   return (
     <div className="px-4 py-5 sm:px-6 lg:px-8 lg:py-7 max-w-[1440px] mx-auto space-y-6">
@@ -519,13 +564,13 @@ export function BuilderStudio({
           initial={{ opacity: 0, y: -8 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-          className="bg-[#0B0E14] text-white border border-white/10 rounded-2xl p-5 sm:p-6 shadow-md"
+          className="bg-[#0A0D12] text-white border border-white/10 rounded-2xl p-5 sm:p-6 shadow-lg"
         >
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
             <div className="min-w-0">
               <div className="flex items-center gap-2 text-xs font-medium text-emerald-400 mb-1">
                 <Check className="w-4 h-4 shrink-0" />
-                <span>Storefront Published Live · Code WELCOME10 Active</span>
+                <span>Storefront Published Live · Promo Code WELCOME10 Active</span>
               </div>
               <h2 className="text-lg font-semibold text-white truncate">
                 {newlyCreatedStore.brandName} is ready for shoppers
@@ -581,7 +626,7 @@ export function BuilderStudio({
                 href={getDevTabStoreUrl(newlyCreatedStore.slug)}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="min-h-[40px] inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-[#0B0E14] bg-white rounded-xl hover:bg-slate-100 whitespace-nowrap transition-colors"
+                className="min-h-[40px] inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-[#0A0D12] bg-white rounded-xl hover:bg-slate-100 whitespace-nowrap transition-colors"
               >
                 <span>Open New Tab</span>
                 <ExternalLink className="w-3.5 h-3.5" />
@@ -593,7 +638,7 @@ export function BuilderStudio({
 
       {mode === 'stores' ? (
         <section className="space-y-6">
-          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-5 border-b border-[#E6E4DE]">
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-5 border-b border-[#E2DFD7]">
             <div>
               <h2 className="text-2xl font-semibold text-[#121417] tracking-tight">
                 Your Storefronts
@@ -606,7 +651,7 @@ export function BuilderStudio({
             <div className="flex flex-wrap items-center gap-2.5">
               {stores.length > 0 && (
                 <>
-                  <div className="inline-flex p-0.5 rounded-xl bg-[#EAE8E1] border border-[#E0DDD4]">
+                  <div className="inline-flex p-0.5 rounded-xl bg-[#EAE8E1] border border-[#DFDCD4]">
                     {(
                       [
                         { id: 'all', label: `All (${stores.length})` },
@@ -635,7 +680,7 @@ export function BuilderStudio({
                       value={storeSearch}
                       onChange={(e) => setStoreSearch(e.target.value)}
                       placeholder="Search stores..."
-                      className="w-full min-h-[40px] pl-10 pr-3.5 py-1.5 text-xs bg-white border border-[#E4E2DC] rounded-xl focus:outline-none focus:border-[#0B0E14]"
+                      className="w-full min-h-[40px] pl-10 pr-3.5 py-1.5 text-xs bg-white border border-[#E2DFD7] rounded-xl focus:outline-none focus:border-[#0A0D12]"
                     />
                   </div>
                 </>
@@ -643,30 +688,30 @@ export function BuilderStudio({
               <button
                 type="button"
                 onClick={onSwitchToStudio}
-                className="min-h-[40px] inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#0B0E14] rounded-xl hover:bg-[#1A202C] cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+                className="min-h-[40px] inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#0A0D12] rounded-xl hover:bg-[#1B212D] cursor-pointer whitespace-nowrap shrink-0 transition-colors"
               >
-                <Sparkles className="w-3.5 h-3.5" />
+                <Sparkles className="w-3.5 h-3.5 text-amber-300" />
                 <span>New Storefront</span>
               </button>
             </div>
           </div>
 
           {stores.length > 0 && (
-            <div className="grid grid-cols-3 bg-white border border-[#E4E2DC] rounded-2xl divide-x divide-[#ECEAE3]">
+            <div className="grid grid-cols-3 bg-white border border-[#E2DFD7] rounded-2xl divide-x divide-[#ECEAE3] shadow-[0_1px_2px_rgba(18,20,23,0.03)]">
               <div className="p-4 sm:p-5">
-                <p className="text-xs font-medium text-[#64686E]">Storefronts</p>
+                <p className="text-[11px] font-medium text-[#64686E]">Storefronts</p>
                 <p className="text-2xl font-semibold text-[#121417] font-mono-tabular mt-1">
                   {stores.length}
                 </p>
               </div>
               <div className="p-4 sm:p-5">
-                <p className="text-xs font-medium text-[#64686E]">Published Live</p>
+                <p className="text-[11px] font-medium text-[#64686E]">Published Live</p>
                 <p className="text-2xl font-semibold text-emerald-700 font-mono-tabular mt-1">
                   {liveCount}
                 </p>
               </div>
               <div className="p-4 sm:p-5">
-                <p className="text-xs font-medium text-[#64686E]">Draft / Paused</p>
+                <p className="text-[11px] font-medium text-[#64686E]">Draft / Paused</p>
                 <p className="text-2xl font-semibold text-[#121417] font-mono-tabular mt-1">
                   {stores.length - liveCount}
                 </p>
@@ -675,7 +720,7 @@ export function BuilderStudio({
           )}
 
           {stores.length === 0 ? (
-            <div className="bg-white border border-[#E4E2DC] rounded-2xl p-12 text-center">
+            <div className="bg-white border border-[#E2DFD7] rounded-2xl p-12 text-center">
               <Store className="w-10 h-10 text-slate-300 mx-auto mb-3" />
               <h3 className="text-base font-semibold text-[#121417] mb-1">
                 No storefronts yet
@@ -686,171 +731,219 @@ export function BuilderStudio({
               <button
                 type="button"
                 onClick={onSwitchToStudio}
-                className="min-h-[44px] px-5 py-2.5 text-xs font-semibold text-white bg-[#0B0E14] hover:bg-[#1A202C] rounded-xl cursor-pointer transition-colors"
+                className="min-h-[44px] px-5 py-2.5 text-xs font-semibold text-white bg-[#0A0D12] hover:bg-[#1B212D] rounded-xl cursor-pointer transition-colors"
               >
                 Open Builder Studio
               </button>
             </div>
           ) : filteredStores.length === 0 ? (
-            <div className="bg-white border border-[#E4E2DC] rounded-2xl p-10 text-center text-xs text-[#64686E]">
+            <div className="bg-white border border-[#E2DFD7] rounded-2xl p-10 text-center text-xs text-[#64686E]">
               No stores match the current search or filter.
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
-              {filteredStores.map((store) => (
-                <article
-                  key={store.id}
-                  className="group bg-white border border-[#E4E2DC] hover:border-[#CFCBC0] rounded-2xl overflow-hidden flex flex-col transition-all duration-200 hover:-translate-y-0.5"
-                >
-                  <div className="h-44 bg-slate-100 relative overflow-hidden">
-                    <img
-                      src={store.heroImage}
-                      alt={store.brandName}
-                      referrerPolicy="no-referrer"
-                      className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+              {filteredStores.map((store) => {
+                const resolvedArch =
+                  STORE_ARCHITECTURE_OPTIONS[
+                    resolveStoreTheme(
+                      store.stylePreset,
+                      store.fontPair,
+                      store.heroLayout,
+                      store.architecture
+                    ).activeArchitecture
+                  ];
+                return (
+                  <article
+                    key={store.id}
+                    className="group bg-white border border-[#E2DFD7] hover:border-[#C9C4B8] rounded-2xl overflow-hidden flex flex-col transition-all duration-200 hover:-translate-y-0.5 shadow-[0_2px_8px_-4px_rgba(18,20,23,0.06)]"
+                  >
+                    <div
+                      className="h-1 w-full"
+                      style={{ backgroundColor: store.accentColor }}
                     />
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent" />
-                    <div className="absolute bottom-3.5 left-4 right-4 flex items-center justify-between gap-2 text-white">
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <BrandMark
-                          logoType={store.logoType}
-                          logoIcon={store.logoIcon}
-                          logoUrl={store.logoUrl}
-                          accentColor={store.accentColor}
-                          brandName={store.brandName}
-                          size="sm"
-                        />
-                        <span className="font-semibold text-sm truncate">
-                          {store.brandName}
+                    <div className="h-44 bg-slate-100 relative overflow-hidden">
+                      <img
+                        src={store.heroImage}
+                        alt={store.brandName}
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                      />
+                      <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/30 to-transparent" />
+                      <div className="absolute bottom-3.5 left-4 right-4 flex items-center justify-between gap-2 text-white">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <BrandMark
+                            logoType={store.logoType}
+                            logoIcon={store.logoIcon}
+                            logoUrl={store.logoUrl}
+                            accentColor={store.accentColor}
+                            brandName={store.brandName}
+                            size="sm"
+                          />
+                          <span className="font-semibold text-sm truncate">
+                            {store.brandName}
+                          </span>
+                        </div>
+                        <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold shrink-0">
+                          <span
+                            className={`w-1.5 h-1.5 rounded-full ${
+                              store.published ? 'bg-emerald-400' : 'bg-amber-300'
+                            }`}
+                          />
+                          <span className={store.published ? 'text-emerald-300' : 'text-amber-200'}>
+                            {store.published ? 'Live' : 'Paused'}
+                          </span>
                         </span>
                       </div>
-                      <span
-                        className={`text-[11px] font-semibold shrink-0 ${
-                          store.published ? 'text-emerald-300' : 'text-amber-300'
-                        }`}
-                      >
-                        {store.published ? 'Live' : 'Paused'}
-                      </span>
                     </div>
-                  </div>
 
-                  <div className="p-5 flex-1 flex flex-col justify-between gap-4">
-                    <div>
-                      <p className="text-xs text-[#64686E] mb-1.5 truncate">
-                        {store.stylePreset} · {STORE_ARCHITECTURE_OPTIONS[resolveStoreTheme(store.stylePreset, store.fontPair, store.heroLayout, store.architecture).activeArchitecture].label} · {store.currency}
-                      </p>
-                      <p className="text-sm text-[#121417] line-clamp-2 leading-snug font-medium">
-                        {store.tagline}
-                      </p>
-                      <div className="mt-3 flex items-center justify-between gap-2 pt-2.5 border-t border-[#F0EEE9]">
-                        <p className="text-xs font-mono-tabular text-[#64686E] truncate">
-                          /store/{store.slug}
+                    <div className="p-5 flex-1 flex flex-col justify-between gap-4">
+                      <div>
+                        <p className="text-[11px] font-mono-tabular text-[#64686E] mb-1.5 truncate">
+                          {store.stylePreset} · {resolvedArch.label} · {store.currency}
                         </p>
-                        <button
-                          type="button"
-                          onClick={() => handleCopyUrl(store.slug)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-[#121417] bg-[#F6F5F1] border border-[#E4E2DC] rounded-lg hover:bg-[#EAE8E1] shrink-0 cursor-pointer transition-colors"
-                          title="Copy live storefront link"
-                        >
-                          {copiedSlug === store.slug ? (
-                            <>
-                              <Check className="w-3 h-3 text-emerald-600" />
-                              <span>Copied</span>
-                            </>
-                          ) : (
-                            <>
-                              <Copy className="w-3 h-3" />
-                              <span>Copy URL</span>
-                            </>
-                          )}
-                        </button>
+                        <p className="text-sm text-[#121417] line-clamp-2 leading-snug font-medium">
+                          {store.tagline}
+                        </p>
+                        <div className="mt-3 flex items-center justify-between gap-2 pt-2.5 border-t border-[#F0EEE9]">
+                          <p className="text-xs font-mono-tabular text-[#64686E] truncate">
+                            /store/{store.slug}
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => handleCopyUrl(store.slug)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-[#121417] bg-[#F4F3EF] border border-[#E2DFD7] rounded-lg hover:bg-[#EAE8E1] shrink-0 cursor-pointer transition-colors"
+                            title="Copy live storefront link"
+                          >
+                            {copiedSlug === store.slug ? (
+                              <>
+                                <Check className="w-3 h-3 text-emerald-600" />
+                                <span>Copied</span>
+                              </>
+                            ) : (
+                              <>
+                                <Copy className="w-3 h-3" />
+                                <span>Copy URL</span>
+                              </>
+                            )}
+                          </button>
+                        </div>
                       </div>
-                    </div>
 
-                    <div className="space-y-2">
-                      <div className="grid grid-cols-2 gap-2">
-                        <a
-                          href={getDevTabStoreUrl(store.slug)}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-white bg-[#0B0E14] rounded-xl hover:bg-[#1A202C] whitespace-nowrap transition-colors"
-                        >
-                          <span>Open Store</span>
-                          <ExternalLink className="w-3.5 h-3.5" />
-                        </a>
-                        <button
-                          type="button"
-                          onClick={() => onOpenAdmin(store.id)}
-                          className="min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-[#121417] bg-[#F6F5F1] border border-[#E4E2DC] rounded-xl hover:bg-[#EAE8E1] whitespace-nowrap cursor-pointer transition-colors"
-                        >
-                          <LayoutDashboard className="w-3.5 h-3.5" />
-                          <span>Manage Admin</span>
-                        </button>
-                      </div>
-                      <div className="grid grid-cols-2 gap-2">
-                        <button
-                          type="button"
-                          disabled={publishingId === store.id}
-                          onClick={() => handlePublishStore(store)}
-                          className="min-h-[38px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-xl hover:bg-emerald-100 whitespace-nowrap cursor-pointer transition-colors"
-                        >
-                          <Rocket className="w-3.5 h-3.5" />
-                          <span>{store.published ? 'Share & Export' : 'Publish Live'}</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onOpenStorefront(store.slug)}
-                          className="min-h-[38px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#52565C] border border-[#E4E2DC] rounded-xl hover:bg-[#FAF9F6] hover:text-[#121417] whitespace-nowrap cursor-pointer transition-colors"
-                        >
-                          <Share2 className="w-3.5 h-3.5" />
-                          <span>Preview Here</span>
-                        </button>
+                      <div className="space-y-2">
+                        <div className="grid grid-cols-2 gap-2">
+                          <a
+                            href={getDevTabStoreUrl(store.slug)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-white bg-[#0A0D12] rounded-xl hover:bg-[#1B212D] whitespace-nowrap transition-colors"
+                          >
+                            <span>Open Store</span>
+                            <ExternalLink className="w-3.5 h-3.5" />
+                          </a>
+                          <button
+                            type="button"
+                            onClick={() => onOpenAdmin(store.id)}
+                            className="min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-[#121417] bg-[#F4F3EF] border border-[#E2DFD7] rounded-xl hover:bg-[#EAE8E1] whitespace-nowrap cursor-pointer transition-colors"
+                          >
+                            <LayoutDashboard className="w-3.5 h-3.5" />
+                            <span>Manage Admin</span>
+                          </button>
+                        </div>
+                        <div className="grid grid-cols-2 gap-2">
+                          <button
+                            type="button"
+                            disabled={publishingId === store.id}
+                            onClick={() => handlePublishStore(store)}
+                            className="min-h-[38px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-xl hover:bg-emerald-100 whitespace-nowrap cursor-pointer transition-colors"
+                          >
+                            <Rocket className="w-3.5 h-3.5" />
+                            <span>{store.published ? 'Share & Export' : 'Publish Live'}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onOpenStorefront(store.slug)}
+                            className="min-h-[38px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#52565C] border border-[#E2DFD7] rounded-xl hover:bg-[#FAF9F6] hover:text-[#121417] whitespace-nowrap cursor-pointer transition-colors"
+                          >
+                            <Share2 className="w-3.5 h-3.5" />
+                            <span>Preview Here</span>
+                          </button>
+                        </div>
                       </div>
                     </div>
-                  </div>
-                </article>
-              ))}
+                  </article>
+                );
+              })}
             </div>
           )}
         </section>
       ) : (
         <div className="space-y-5">
-          {/* Top Studio Workbench Heading */}
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 pb-4 border-b border-[#E6E4DE]">
-            <div>
-              <h2 className="text-xl sm:text-2xl font-semibold text-[#121417] tracking-tight">
-                Storefront Builder Workbench
-              </h2>
-              <p className="text-xs sm:text-sm text-[#64686E] mt-0.5">
-                Pick a visual theme &amp; structural design architecture, customize brand details, and launch a live store with 8 products.
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-2 text-xs text-[#64686E] font-mono-tabular shrink-0">
-              <span className="px-2.5 py-1 rounded-lg bg-white border border-[#E4E2DC] text-[#121417] font-semibold">
-                {STORE_ARCHITECTURE_OPTIONS[architecture].label}
-              </span>
-              <span>{stylePreset}</span>
-              <span aria-hidden="true">·</span>
-              <span>{currency}</span>
-              <span aria-hidden="true">·</span>
-              <span className={setupChecklistDone === 3 ? 'text-emerald-700 font-semibold' : ''}>
-                {setupChecklistDone}/3 Ready
-              </span>
+          {/* Studio Workbench Header & Live Summary Strip */}
+          <div className="bg-white border border-[#E2DFD7] rounded-2xl p-4 sm:p-5 shadow-[0_1px_3px_rgba(18,20,23,0.03)]">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+              <div className="flex items-center gap-3.5 min-w-0">
+                <BrandMark
+                  logoType={logoType}
+                  logoIcon={logoIcon}
+                  logoUrl={logoUrl}
+                  accentColor={accentColor}
+                  brandName={previewBrand}
+                  size="md"
+                />
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="text-lg sm:text-xl font-semibold text-[#121417] tracking-tight truncate">
+                      {brandName.trim() || 'New Storefront Workbench'}
+                    </h2>
+                    <span className="text-[11px] font-mono-tabular text-[#64686E]">
+                      · {setupChecklistDone}/3 Ready
+                    </span>
+                  </div>
+                  <p className="text-xs text-[#64686E] mt-0.5 truncate">
+                    {STORE_ARCHITECTURE_OPTIONS[architecture].label} · {stylePreset} · {currencyInfo?.label || currency} ·{' '}
+                    <span className="font-mono-tabular text-[#121417]">/store/{previewSlug}</span>
+                  </p>
+                </div>
+              </div>
+
+              {/* Section Quick-Jump Bar */}
+              <div className="flex flex-wrap items-center gap-1.5">
+                {[
+                  { id: '01 Identity', ref: panel1Ref, done: setupChecklistDone === 3 },
+                  { id: '02 Design', ref: panel2Ref, done: true },
+                  { id: '03 Launch', ref: panel3Ref, done: setupChecklistDone === 3 },
+                ].map((step) => (
+                  <button
+                    key={step.id}
+                    type="button"
+                    onClick={() => scrollToPanel(step.ref)}
+                    className="min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#F4F3EF] hover:bg-[#EAE8E1] border border-[#E2DFD7] text-xs font-medium text-[#121417] transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    <span
+                      className={`w-1.5 h-1.5 rounded-full ${
+                        step.done ? 'bg-emerald-600' : 'bg-amber-500'
+                      }`}
+                    />
+                    <span>{step.id}</span>
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
 
-          {/* Mobile Builder Mode Toggle (Customize vs Live Simulator) */}
-          <div className="xl:hidden grid grid-cols-2 gap-1 p-1 bg-[#EAE8E1] border border-[#E0DDD4] rounded-2xl">
+          {/* Mobile Sticky Customize / Live Preview Switcher */}
+          <div className="xl:hidden sticky top-2 z-20 grid grid-cols-2 gap-1 p-1 bg-[#E7E4DC]/95 backdrop-blur-md border border-[#D8D4C9] rounded-2xl shadow-sm">
             <button
               type="button"
               onClick={() => setMobileBuilderPane('customize')}
-              className={`min-h-[42px] px-3 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+              className={`min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
                 mobileBuilderPane === 'customize'
-                  ? 'bg-[#0B0E14] text-white'
+                  ? 'bg-[#0A0D12] text-white shadow-xs'
                   : 'text-[#52565C] hover:text-[#121417]'
               }`}
             >
-              Customize Brand
+              <PenTool className="w-3.5 h-3.5" />
+              <span>Customize ({setupChecklistDone}/3)</span>
             </button>
             <button
               type="button"
@@ -858,13 +951,14 @@ export function BuilderStudio({
                 setMobileBuilderPane('preview');
                 setPreviewDevice('mobile');
               }}
-              className={`min-h-[42px] px-3 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+              className={`min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
                 mobileBuilderPane === 'preview'
-                  ? 'bg-[#0B0E14] text-white'
+                  ? 'bg-[#0A0D12] text-white shadow-xs'
                   : 'text-[#52565C] hover:text-[#121417]'
               }`}
             >
-              Live Preview
+              <Eye className="w-3.5 h-3.5" />
+              <span>Live Preview</span>
             </button>
           </div>
 
@@ -877,25 +971,33 @@ export function BuilderStudio({
               }`}
             >
               {/* Panel 01: Brand Identity & Starter Kits */}
-              <section className="bg-white border border-[#E4E2DC] rounded-2xl p-5 sm:p-6 space-y-5">
+              <section
+                ref={panel1Ref}
+                className="bg-white border border-[#E2DFD7] rounded-2xl p-5 sm:p-6 space-y-5 shadow-[0_1px_3px_rgba(18,20,23,0.03)] scroll-mt-16"
+              >
                 <div className="flex items-center justify-between gap-3 pb-3.5 border-b border-[#EFECE6]">
                   <div>
                     <h3 className="text-base font-semibold text-[#121417] tracking-tight">
-                      01. Brand Identity
+                      01 · Brand Identity
                     </h3>
                     <p className="text-xs text-[#64686E] mt-0.5">
-                      Pick a curated brand starter kit or type your own store details.
+                      Pick a curated brand starter kit or define your store name and mark.
                     </p>
                   </div>
-                  <span className="text-xs font-mono-tabular text-[#64686E] shrink-0">
-                    8 products · Promo ready
+                  <span className="text-[11px] font-mono-tabular text-[#64686E] shrink-0">
+                    8 Products · Promo
                   </span>
                 </div>
 
-                {/* Quick Brand Starters */}
-                <div data-tour="starter-kits">
-                  <p className="text-xs font-medium text-[#52565C] mb-2">Quick-Start Brand Kits</p>
-                  <div className="flex overflow-x-auto scrollbar-none sm:flex-wrap gap-2 pb-1">
+                {/* Quick-Start Brand Kits Deck */}
+                <div data-tour="starter-kits" className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <p className="text-xs font-medium text-[#3B3F46]">Quick-Start Brand Kits</p>
+                    <span className="text-[11px] font-mono-tabular text-[#7B7F86]">
+                      1-click fill
+                    </span>
+                  </div>
+                  <div className="flex overflow-x-auto scrollbar-none sm:grid sm:grid-cols-3 gap-2 pb-1">
                     {BRAND_STARTER_TEMPLATES.map((tpl) => {
                       const active = brandName === tpl.brandName && stylePreset === tpl.stylePreset;
                       const tplAccent = STYLE_PRESETS[tpl.stylePreset].defaultAccent;
@@ -904,17 +1006,28 @@ export function BuilderStudio({
                           key={tpl.label}
                           type="button"
                           onClick={() => applyStarterTemplate(tpl)}
-                          className={`min-h-[36px] inline-flex items-center gap-2 px-3 py-1.5 text-xs font-medium rounded-xl border transition-all whitespace-nowrap cursor-pointer ${
+                          className={`min-w-[168px] sm:min-w-0 p-2.5 rounded-xl border text-left transition-all cursor-pointer flex items-center gap-2.5 shrink-0 ${
                             active
-                              ? 'bg-[#0B0E14] text-white border-[#0B0E14] shadow-xs'
-                              : 'bg-[#FAF9F6] text-[#3B3F46] border-[#E4E2DC] hover:border-[#BFC4CE] hover:bg-white'
+                              ? 'bg-[#0A0D12] text-white border-[#0A0D12] shadow-xs'
+                              : 'bg-[#FAF9F6] text-[#121417] border-[#E5E2DA] hover:border-[#BFC4CE] hover:bg-white'
                           }`}
                         >
                           <span
-                            className="w-2.5 h-2.5 rounded-full shrink-0 border border-black/15"
+                            className="w-3 h-7 rounded-md shrink-0 border border-black/15"
                             style={{ backgroundColor: tplAccent }}
                           />
-                          <span>{tpl.label}</span>
+                          <span className="min-w-0 flex-1">
+                            <span className="block text-xs font-semibold truncate">
+                              {tpl.label}
+                            </span>
+                            <span
+                              className={`block text-[10px] truncate mt-0.5 ${
+                                active ? 'text-slate-300' : 'text-[#64686E]'
+                              }`}
+                            >
+                              {tpl.stylePreset}
+                            </span>
+                          </span>
                         </button>
                       );
                     })}
@@ -923,9 +1036,14 @@ export function BuilderStudio({
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-xs font-medium text-[#3B3F46] mb-1.5">
-                      Brand Name
-                    </label>
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label className="text-xs font-medium text-[#3B3F46]">
+                        Brand Name
+                      </label>
+                      <span className="text-[10px] font-mono-tabular text-[#7B7F86] truncate max-w-[140px]">
+                        /{previewSlug}
+                      </span>
+                    </div>
                     <input
                       type="text"
                       required
@@ -933,7 +1051,7 @@ export function BuilderStudio({
                       onChange={(e) => setBrandName(e.target.value)}
                       placeholder="Atelier Noor"
                       maxLength={80}
-                      className="w-full min-h-[44px] px-3.5 py-2 text-sm border border-[#DFDCD4] rounded-xl bg-[#FAF9F6] focus:bg-white focus:border-[#0B0E14] focus:outline-none transition-colors"
+                      className="w-full min-h-[44px] px-3.5 py-2 text-sm border border-[#DFDCD4] rounded-xl bg-[#FAF9F6] focus:bg-white focus:border-[#0A0D12] focus:outline-none transition-colors"
                     />
                   </div>
                   <div>
@@ -947,7 +1065,7 @@ export function BuilderStudio({
                       onChange={(e) => setCategory(e.target.value)}
                       placeholder="Ceramic Homeware & Objects"
                       maxLength={80}
-                      className="w-full min-h-[44px] px-3.5 py-2 text-sm border border-[#DFDCD4] rounded-xl bg-[#FAF9F6] focus:bg-white focus:border-[#0B0E14] focus:outline-none transition-colors"
+                      className="w-full min-h-[44px] px-3.5 py-2 text-sm border border-[#DFDCD4] rounded-xl bg-[#FAF9F6] focus:bg-white focus:border-[#0A0D12] focus:outline-none transition-colors"
                     />
                   </div>
                 </div>
@@ -963,18 +1081,18 @@ export function BuilderStudio({
                     onChange={(e) => setTagline(e.target.value)}
                     placeholder="Sculptural stoneware and brass objects crafted for daily rituals"
                     maxLength={160}
-                    className="w-full min-h-[44px] px-3.5 py-2 text-sm border border-[#DFDCD4] rounded-xl bg-[#FAF9F6] focus:bg-white focus:border-[#0B0E14] focus:outline-none transition-colors"
+                    className="w-full min-h-[44px] px-3.5 py-2 text-sm border border-[#DFDCD4] rounded-xl bg-[#FAF9F6] focus:bg-white focus:border-[#0A0D12] focus:outline-none transition-colors"
                   />
                 </div>
 
-                {/* Brand Mark & Accent */}
+                {/* Brand Mark & Accent Studio */}
                 <div className="pt-4 border-t border-[#EFECE6] space-y-4">
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <label className="text-xs font-medium text-[#3B3F46] flex items-center gap-1.5">
                       <Palette className="w-3.5 h-3.5 text-[#64686E]" />
                       <span>Brand Mark &amp; Accent Color</span>
                     </label>
-                    <div className="inline-flex p-0.5 bg-[#EAE8E1] rounded-xl text-xs">
+                    <div className="inline-flex p-0.5 bg-[#EAE8E1] rounded-xl text-xs border border-[#DFDCD4]">
                       <button
                         type="button"
                         onClick={() => setLogoType('icon')}
@@ -1009,7 +1127,7 @@ export function BuilderStudio({
                           onClick={() => setLogoIcon(iconName)}
                           className={`min-h-[44px] rounded-xl border flex items-center justify-center transition-all cursor-pointer ${
                             logoIcon === iconName
-                              ? 'border-[#0B0E14] ring-2 ring-[#0B0E14]/12 bg-[#FAF9F6] scale-[1.03]'
+                              ? 'border-[#0A0D12] ring-2 ring-[#0A0D12]/12 bg-[#FAF9F6] scale-[1.03]'
                               : 'border-[#E4E2DC] hover:border-[#BFC4CE] bg-white'
                           }`}
                           title={iconName}
@@ -1026,7 +1144,7 @@ export function BuilderStudio({
                       ))}
                     </div>
                   ) : (
-                    <div className="flex items-center gap-4">
+                    <div className="flex flex-wrap items-center gap-4">
                       <BrandMark
                         logoType={logoUrl ? 'image' : 'icon'}
                         logoIcon={logoIcon}
@@ -1035,7 +1153,7 @@ export function BuilderStudio({
                         brandName={previewBrand}
                         size="lg"
                       />
-                      <label className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-[#121417] bg-[#FAF9F6] border border-[#E4E2DC] rounded-xl hover:bg-[#EAE8E1] cursor-pointer transition-colors">
+                      <label className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-[#121417] bg-[#FAF9F6] border border-[#DFDCD4] rounded-xl hover:bg-[#EAE8E1] cursor-pointer transition-colors">
                         <Upload className="w-4 h-4" />
                         <span>{logoUrl ? 'Replace Logo' : 'Choose Logo Image'}</span>
                         <input
@@ -1071,7 +1189,7 @@ export function BuilderStudio({
                           aria-label={`Select color ${hex}`}
                           className={`w-7 h-7 rounded-full border-2 transition-transform cursor-pointer ${
                             accentColor.toLowerCase() === hex.toLowerCase()
-                              ? 'border-[#0B0E14] scale-110 ring-2 ring-[#0B0E14]/15'
+                              ? 'border-[#0A0D12] scale-110 ring-2 ring-[#0A0D12]/15'
                               : 'border-white shadow-xs hover:scale-105'
                           }`}
                           style={{ backgroundColor: hex }}
@@ -1082,31 +1200,32 @@ export function BuilderStudio({
                         value={accentColor}
                         onChange={(e) => setAccentColor(e.target.value)}
                         aria-label="Custom accent color"
-                        className="w-7 h-7 rounded-lg border border-[#E4E2DC] cursor-pointer p-0.5 bg-white"
+                        className="w-7 h-7 rounded-lg border border-[#DFDCD4] cursor-pointer p-0.5 bg-white"
                       />
                     </div>
-                    <span className="text-xs font-mono-tabular text-[#64686E] uppercase">
+                    <span className="text-xs font-mono-tabular text-[#64686E] uppercase px-2 py-0.5 rounded-md bg-[#F4F3EF]">
                       {accentColor}
                     </span>
                   </div>
                 </div>
               </section>
 
-              {/* Panel 02: Style & Typography System */}
+              {/* Panel 02: Style, Architecture & Typography System */}
               <section
+                ref={panel2Ref}
                 data-tour="theme-style"
-                className="bg-white border border-[#E4E2DC] rounded-2xl p-5 sm:p-6 space-y-6"
+                className="bg-white border border-[#E2DFD7] rounded-2xl p-5 sm:p-6 space-y-6 shadow-[0_1px_3px_rgba(18,20,23,0.03)] scroll-mt-16"
               >
                 <div className="flex flex-wrap items-center justify-between gap-3 pb-3.5 border-b border-[#EFECE6]">
                   <div>
                     <h3 className="text-base font-semibold text-[#121417] tracking-tight">
-                      02. Theme, Typography &amp; Layout
+                      02 · Theme, Architecture &amp; Typography
                     </h3>
                     <p className="text-xs text-[#64686E] mt-0.5">
-                      Choose from {Object.keys(STYLE_PRESETS).length} complete theme systems, font pairings, and hero grids.
+                      Pair {Object.keys(STYLE_PRESETS).length} complete themes with distinct storefront blueprints.
                     </p>
                   </div>
-                  <div className="inline-flex items-center p-0.5 rounded-xl bg-[#EAE8E1] border border-[#E0DDD4]">
+                  <div className="inline-flex items-center p-0.5 rounded-xl bg-[#EAE8E1] border border-[#DFDCD4]">
                     {(
                       [
                         { id: 'all', label: 'All (12)' },
@@ -1131,7 +1250,7 @@ export function BuilderStudio({
                 </div>
 
                 {/* Theme Specimen Grid */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-[380px] overflow-y-auto pr-1">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-[372px] overflow-y-auto studio-scroll pr-1">
                   {(Object.keys(STYLE_PRESETS) as StylePreset[])
                     .filter((presetKey) => {
                       if (styleMoodFilter === 'light') return !STYLE_PRESETS[presetKey].isDark;
@@ -1148,8 +1267,8 @@ export function BuilderStudio({
                           onClick={() => handleStyleChange(presetKey)}
                           className={`text-left p-3 rounded-xl border transition-all cursor-pointer flex items-center gap-3 ${
                             selected
-                              ? 'border-[#0B0E14] ring-2 ring-[#0B0E14]/12 bg-[#FAF9F6]'
-                              : 'border-[#E4E2DC] hover:border-[#BFC4CE] bg-white'
+                              ? 'border-[#0A0D12] ring-2 ring-[#0A0D12]/12 bg-[#FAF9F6]'
+                              : 'border-[#E5E2DA] hover:border-[#BFC4CE] bg-white'
                           }`}
                         >
                           <div
@@ -1168,9 +1287,13 @@ export function BuilderStudio({
                               <span className={`text-sm font-semibold text-[#121417] truncate ${cfg.headingClass}`}>
                                 {cfg.label}
                               </span>
-                              <span className="text-[11px] font-mono-tabular text-[#64686E] shrink-0">
-                                {cfg.isDark ? 'Dark' : 'Light'}
-                              </span>
+                              {selected ? (
+                                <Check className="w-3.5 h-3.5 text-[#0A0D12] shrink-0" />
+                              ) : (
+                                <span className="text-[11px] font-mono-tabular text-[#7B7F86] shrink-0">
+                                  {cfg.isDark ? 'Dark' : 'Light'}
+                                </span>
+                              )}
                             </div>
                             <p className="text-[11px] text-[#64686E] leading-snug mt-0.5 line-clamp-2">
                               {cfg.subtitle}
@@ -1193,13 +1316,14 @@ export function BuilderStudio({
                       </p>
                     </div>
                     <span className="text-[11px] font-mono-tabular text-[#64686E]">
-                      {STORE_ARCHITECTURE_OPTIONS[architecture].cardAspect}
+                      {STORE_ARCHITECTURE_OPTIONS[architecture].headerStyle} · {STORE_ARCHITECTURE_OPTIONS[architecture].cardAspect}
                     </span>
                   </div>
                   <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
                     {(Object.keys(STORE_ARCHITECTURE_OPTIONS) as StoreArchitecture[]).map((archKey) => {
                       const info = STORE_ARCHITECTURE_OPTIONS[archKey];
                       const active = architecture === archKey;
+                      const shortTitle = info.label.split(' ')[1] || info.label;
                       return (
                         <button
                           key={archKey}
@@ -1207,22 +1331,22 @@ export function BuilderStudio({
                           onClick={() => setArchitecture(archKey)}
                           className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer flex flex-col gap-2 ${
                             active
-                              ? 'border-[#0B0E14] ring-2 ring-[#0B0E14]/12 bg-[#FAF9F6]'
-                              : 'border-[#E4E2DC] hover:border-[#BFC4CE] bg-white'
+                              ? 'border-[#0A0D12] ring-2 ring-[#0A0D12]/12 bg-[#FAF9F6]'
+                              : 'border-[#E5E2DA] hover:border-[#BFC4CE] bg-white'
                           }`}
                         >
                           <ArchitectureWireframe arch={archKey} active={active} />
                           <div className="flex items-center justify-between gap-1">
                             <span className="text-[11px] font-semibold text-[#121417] truncate">
-                              {info.label.split(' ')[0]}
+                              {shortTitle}
                             </span>
-                            {active && <Check className="w-3 h-3 text-[#0B0E14] shrink-0" />}
+                            {active && <Check className="w-3 h-3 text-[#0A0D12] shrink-0" />}
                           </div>
                         </button>
                       );
                     })}
                   </div>
-                  <p className="text-[11px] text-[#64686E] mt-2">
+                  <p className="text-[11px] text-[#64686E] mt-2.5">
                     Active: <strong className="text-[#121417]">{STORE_ARCHITECTURE_OPTIONS[architecture].label}</strong> —{' '}
                     {STORE_ARCHITECTURE_OPTIONS[architecture].tagline}
                   </p>
@@ -1234,7 +1358,7 @@ export function BuilderStudio({
                     <label className="text-xs font-medium text-[#3B3F46]">
                       Typography Pairing
                     </label>
-                    <span className="text-xs text-[#64686E]">
+                    <span className="text-xs text-[#64686E] font-mono-tabular">
                       {FONT_PAIR_OPTIONS[fontPair].fontNames}
                     </span>
                   </div>
@@ -1249,8 +1373,8 @@ export function BuilderStudio({
                           onClick={() => setFontPair(fpKey)}
                           className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
                             active
-                              ? 'border-[#0B0E14] ring-2 ring-[#0B0E14]/12 bg-[#FAF9F6]'
-                              : 'border-[#E4E2DC] hover:border-[#BFC4CE] bg-white'
+                              ? 'border-[#0A0D12] ring-2 ring-[#0A0D12]/12 bg-[#FAF9F6]'
+                              : 'border-[#E5E2DA] hover:border-[#BFC4CE] bg-white'
                           }`}
                         >
                           <span className={`block text-lg leading-tight text-[#121417] truncate ${fp.headingClass}`}>
@@ -1283,8 +1407,8 @@ export function BuilderStudio({
                           onClick={() => setHeroLayout(opt.id)}
                           className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer flex flex-col gap-2 ${
                             active
-                              ? 'border-[#0B0E14] ring-2 ring-[#0B0E14]/12 bg-[#FAF9F6]'
-                              : 'border-[#E4E2DC] hover:border-[#BFC4CE] bg-white'
+                              ? 'border-[#0A0D12] ring-2 ring-[#0A0D12]/12 bg-[#FAF9F6]'
+                              : 'border-[#E5E2DA] hover:border-[#BFC4CE] bg-white'
                           }`}
                         >
                           <HeroLayoutWireframe layout={opt.id} active={active} />
@@ -1292,7 +1416,7 @@ export function BuilderStudio({
                             <span className="text-xs font-semibold text-[#121417] truncate">
                               {opt.label.split(' ')[0]}
                             </span>
-                            {active && <Check className="w-3.5 h-3.5 text-[#0B0E14] shrink-0" />}
+                            {active && <Check className="w-3.5 h-3.5 text-[#0A0D12] shrink-0" />}
                           </div>
                         </button>
                       );
@@ -1306,30 +1430,33 @@ export function BuilderStudio({
               </section>
 
               {/* Panel 03: Currency, Modules & Launch */}
-              <section className="bg-white border border-[#E4E2DC] rounded-2xl p-5 sm:p-6 space-y-5">
+              <section
+                ref={panel3Ref}
+                className="bg-white border border-[#E2DFD7] rounded-2xl p-5 sm:p-6 space-y-5 shadow-[0_1px_3px_rgba(18,20,23,0.03)] scroll-mt-16"
+              >
                 <div className="flex items-center justify-between gap-3 pb-3.5 border-b border-[#EFECE6]">
                   <div>
                     <h3 className="text-base font-semibold text-[#121417] tracking-tight">
-                      03. Currency &amp; Storefront Modules
+                      03 · Currency &amp; Storefront Modules
                     </h3>
                     <p className="text-xs text-[#64686E] mt-0.5">
-                      Set checkout currency and conversion modules before launching.
+                      Configure checkout currency and conversion features before launch.
                     </p>
                   </div>
                   <span className="text-xs font-mono-tabular text-[#64686E] shrink-0">
-                    {activeFeatureCount}/4 enabled
+                    {activeFeatureCount}/4 Active
                   </span>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-                  <div>
+                <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-start">
+                  <div className="md:col-span-5">
                     <label className="block text-xs font-medium text-[#3B3F46] mb-1.5">
                       Store Currency
                     </label>
                     <select
                       value={currency}
                       onChange={(e) => setCurrency(e.target.value as CurrencyCode)}
-                      className="w-full min-h-[44px] px-3.5 py-2 text-sm border border-[#DFDCD4] rounded-xl bg-[#FAF9F6] focus:bg-white focus:border-[#0B0E14] focus:outline-none"
+                      className="w-full min-h-[44px] px-3.5 py-2 text-sm font-medium border border-[#DFDCD4] rounded-xl bg-[#FAF9F6] focus:bg-white focus:border-[#0A0D12] focus:outline-none"
                     >
                       {CURRENCY_OPTIONS.map((curr) => (
                         <option key={curr.code} value={curr.code}>
@@ -1338,19 +1465,13 @@ export function BuilderStudio({
                       ))}
                     </select>
                     <p className="text-[11px] text-[#64686E] mt-2 leading-relaxed">
-                      All starter products, cart totals, and promo discounts scale cleanly in {currency}.
+                      Product pricing, shipping thresholds, and promos scale in {currency}.
                     </p>
                   </div>
 
-                  <div className="space-y-2.5 text-xs">
-                    {(
-                      [
-                        ['freeShippingBar', 'Free Shipping Bar'],
-                        ['flashSaleBanner', 'Flash Sale Banner'],
-                        ['expressCheckout', 'Express Checkout'],
-                        ['whatsappSupport', 'WhatsApp Support'],
-                      ] as const
-                    ).map(([key, label]) => {
+                  {/* Single Divided List Container — clean hairline dividers without nested box clutter */}
+                  <div className="md:col-span-7 border border-[#E5E2DA] rounded-xl divide-y divide-[#EFECE6] bg-white overflow-hidden">
+                    {FEATURE_META.map(({ key, label, hint }) => {
                       const on = features[key];
                       return (
                         <button
@@ -1361,12 +1482,19 @@ export function BuilderStudio({
                           onClick={() =>
                             setFeatures((prev) => ({ ...prev, [key]: !prev[key] }))
                           }
-                          className="w-full flex items-center justify-between py-1.5 px-3 rounded-xl bg-[#FAF9F6] border border-[#ECEAE3] hover:border-[#DFDCD4] cursor-pointer text-left transition-colors"
+                          className="w-full min-h-[50px] flex items-center justify-between gap-3 px-3.5 py-2.5 hover:bg-[#FAF9F6] cursor-pointer text-left transition-colors"
                         >
-                          <span className="font-medium text-[#121417]">{label}</span>
+                          <span className="min-w-0">
+                            <span className="block text-xs font-semibold text-[#121417]">
+                              {label}
+                            </span>
+                            <span className="block text-[11px] text-[#64686E] truncate">
+                              {hint}
+                            </span>
+                          </span>
                           <span
                             className={`w-9 h-5 rounded-full p-0.5 transition-colors flex items-center shrink-0 ${
-                              on ? 'bg-[#0B0E14] justify-end' : 'bg-slate-300 justify-start'
+                              on ? 'bg-[#0A0D12] justify-end' : 'bg-slate-300 justify-start'
                             }`}
                           >
                             <span className="w-4 h-4 rounded-full bg-white shadow-xs" />
@@ -1379,34 +1507,50 @@ export function BuilderStudio({
 
                 {errorMsg && (
                   <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 space-y-2.5">
-                    <p className="leading-relaxed">{errorMsg}</p>
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-start gap-2 min-w-0">
+                        <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                        <p className="leading-relaxed">{errorMsg}</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setErrorMsg('');
+                          setMissingApiKey(false);
+                        }}
+                        aria-label="Dismiss error"
+                        className="text-red-500 hover:text-red-800 cursor-pointer shrink-0"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
                     {missingApiKey && (
                       <div className="pt-2 border-t border-red-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                         <span className="text-[11px] text-red-800">
-                          Want to publish right now without AI?
+                          Want to publish right now using the built-in catalog?
                         </span>
                         <button
                           type="button"
                           disabled={generating}
                           onClick={handlePublishStarterTemplate}
-                          className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-[#0B0E14] text-white text-xs font-semibold hover:bg-[#1A202C] cursor-pointer whitespace-nowrap"
+                          className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-[#0A0D12] text-white text-xs font-semibold hover:bg-[#1B212D] cursor-pointer whitespace-nowrap"
                         >
-                          Publish with Starter Catalog (No AI)
+                          Publish Starter Catalog
                         </button>
                       </div>
                     )}
                   </div>
                 )}
 
-                <div data-tour="publish-btn" className="pt-2 grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+                <div data-tour="publish-btn" className="pt-3 border-t border-[#EFECE6] grid grid-cols-1 sm:grid-cols-12 gap-2.5">
                   <button
                     type="submit"
                     disabled={generating}
-                    className="sm:col-span-8 min-h-[48px] inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-semibold text-white bg-[#0B0E14] rounded-xl hover:bg-[#1A202C] active:scale-[0.99] disabled:opacity-70 transition-all cursor-pointer shadow-xs"
+                    className="sm:col-span-8 min-h-[48px] inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-semibold text-white bg-[#0A0D12] rounded-xl hover:bg-[#1B212D] active:scale-[0.99] disabled:opacity-70 transition-all cursor-pointer shadow-sm"
                   >
                     {generating ? (
                       <>
-                        <Loader2 className="w-4 h-4 animate-spin" />
+                        <Loader2 className="w-4 h-4 animate-spin text-amber-300" />
                         <span>{generationStep || 'Generating storefront...'}</span>
                       </>
                     ) : (
@@ -1421,7 +1565,7 @@ export function BuilderStudio({
                     type="button"
                     disabled={generating}
                     onClick={handlePublishStarterTemplate}
-                    className="sm:col-span-4 min-h-[48px] inline-flex items-center justify-center gap-1.5 px-4 py-3 text-xs font-semibold text-[#121417] bg-[#F6F5F1] border border-[#DFDCD4] rounded-xl hover:bg-[#EAE8E1] disabled:opacity-60 transition-colors cursor-pointer whitespace-nowrap"
+                    className="sm:col-span-4 min-h-[48px] inline-flex items-center justify-center gap-1.5 px-4 py-3 text-xs font-semibold text-[#121417] bg-[#F4F3EF] border border-[#DFDCD4] rounded-xl hover:bg-[#EAE8E1] disabled:opacity-60 transition-colors cursor-pointer whitespace-nowrap"
                   >
                     <Rocket className="w-3.5 h-3.5" />
                     <span>Quick Publish</span>
@@ -1430,13 +1574,13 @@ export function BuilderStudio({
               </section>
             </form>
 
-            {/* Right: Refined Browser & Device Live Canvas */}
+            {/* Right: Browser & Device Live Canvas */}
             <aside
               className={`xl:col-span-5 xl:sticky xl:top-5 space-y-3 ${
                 mobileBuilderPane === 'preview' ? 'block' : 'hidden xl:block'
               }`}
             >
-              <div data-tour="live-canvas" className="bg-[#0B0E14] border border-white/10 rounded-2xl overflow-hidden shadow-xl">
+              <div data-tour="live-canvas" className="bg-[#0A0D12] border border-white/10 rounded-2xl overflow-hidden shadow-xl">
                 {/* Browser Top Bar */}
                 <div className="px-4 py-3 border-b border-white/10 flex items-center justify-between gap-3">
                   <div className="flex items-center gap-2 min-w-0 flex-1">
@@ -1471,7 +1615,7 @@ export function BuilderStudio({
                         onClick={() => setPreviewDevice('desktop')}
                         className={`p-1.5 rounded-md transition-colors cursor-pointer ${
                           previewDevice === 'desktop'
-                            ? 'bg-white text-[#0B0E14]'
+                            ? 'bg-white text-[#0A0D12]'
                             : 'text-slate-400 hover:text-white'
                         }`}
                         aria-label="Desktop preview"
@@ -1483,7 +1627,7 @@ export function BuilderStudio({
                         onClick={() => setPreviewDevice('mobile')}
                         className={`p-1.5 rounded-md transition-colors cursor-pointer ${
                           previewDevice === 'mobile'
-                            ? 'bg-white text-[#0B0E14]'
+                            ? 'bg-white text-[#0A0D12]'
                             : 'text-slate-400 hover:text-white'
                         }`}
                         aria-label="Mobile preview"
@@ -1942,7 +2086,7 @@ export function BuilderStudio({
                 </div>
 
                 {/* Live Spec Summary Footer inside Canvas */}
-                <div className="px-4 py-2.5 border-t border-white/10 bg-[#090C11] flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
+                <div className="px-4 py-2.5 border-t border-white/10 bg-[#080B10] flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
                   <span className="truncate">
                     {stylePreset} · {STORE_ARCHITECTURE_OPTIONS[architecture].label} · {heroLayout}
                   </span>

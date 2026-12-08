@@ -144,7 +144,7 @@ service cloud.firestore {
         'createdAt', 'updatedAt'
       ]) && data.keys().hasOnly([
         'id', 'slug', 'ownerId', 'brandName', 'tagline', 'logoType',
-        'logoIcon', 'logoUrl', 'accentColor', 'stylePreset', 'fontPair', 'heroLayout',
+        'logoIcon', 'logoUrl', 'accentColor', 'stylePreset', 'fontPair', 'heroLayout', 'architecture',
         'category', 'currency', 'features', 'whatsappNumber', 'heroTitle', 'heroSubtitle',
         'heroCta', 'heroImage', 'brandStoryHeadline', 'brandStoryBody',
         'announcementText', 'categories', 'customDomain', 'published',
@@ -162,6 +162,7 @@ service cloud.firestore {
       data.stylePreset in ['Minimal Luxe', 'Obsidian Noir', 'Nordic Studio', 'Cyber Tech', 'Warm Organic', 'Matcha Kyoto', 'Street Bold', 'Velvet Crimson', 'Cobalt Bauhaus', 'Desert Terracotta', 'Aurora Glass', 'Pastel Boutique'] &&
       (!('fontPair' in data) || data.fontPair in ['Couture', 'Editorial', 'Organic', 'Tech', 'Brutalist', 'Modern', 'Geometric', 'Monograph']) &&
       (!('heroLayout' in data) || data.heroLayout in ['Split', 'Cinematic', 'Minimal', 'Lookbook', 'Showcase']) &&
+      (!('architecture' in data) || data.architecture in ['AtelierEditorial', 'TechBlueprint', 'StreetMagazine', 'OrganicJournal', 'BoutiqueGallery']) &&
       data.category is string && data.category.size() >= 2 && data.category.size() <= 80 &&
       data.currency is string && isValidCurrency(data.currency) &&
       isValidStoreFeatures(data.features) &&
@@ -437,7 +438,7 @@ service cloud.firestore {
           isAdmin() ||
           incoming().diff(existing()).affectedKeys().hasOnly([
             'brandName', 'tagline', 'logoType', 'logoIcon', 'logoUrl',
-            'accentColor', 'stylePreset', 'fontPair', 'heroLayout', 'category', 'currency', 'features',
+            'accentColor', 'stylePreset', 'fontPair', 'heroLayout', 'architecture', 'category', 'currency', 'features',
             'whatsappNumber', 'heroTitle', 'heroSubtitle', 'heroCta', 'heroImage',
             'brandStoryHeadline', 'brandStoryBody', 'announcementText',
             'categories', 'customDomain', 'published', 'updatedAt'

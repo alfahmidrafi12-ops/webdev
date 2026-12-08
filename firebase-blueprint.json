@@ -145,6 +145,10 @@
           "type": "string",
           "enum": ["Split", "Cinematic", "Minimal", "Lookbook", "Showcase"]
         },
+        "architecture": {
+          "type": "string",
+          "enum": ["AtelierEditorial", "TechBlueprint", "StreetMagazine", "OrganicJournal", "BoutiqueGallery"]
+        },
         "category": {
           "type": "string",
           "minLength": 2,
