@@ -15,6 +15,12 @@ import {
   X,
 } from 'lucide-react';
 import { ActiveSuspension } from '../types/commerce';
+import {
+  sendEmailOtp,
+  SendEmailOtpResponse,
+  verifyEmailOtp,
+} from '../lib/emailOtpClient';
+import { EmailOtpPanel } from './EmailOtpPanel';
 
 interface CreckerAuthModalProps {
   open: boolean;
@@ -94,11 +100,15 @@ export function CreckerAuthModal({
   const [localError, setLocalError] = useState('');
   const [resetSent, setResetSent] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+  const [otpChallenge, setOtpChallenge] = useState<SendEmailOtpResponse | null>(null);
+  const [otpBusy, setOtpBusy] = useState(false);
+  const [otpResending, setOtpResending] = useState(false);
 
   const switchMode = (next: 'signin' | 'signup') => {
     setAuthMode(next);
     setLocalError('');
     setResetSent(false);
+    setOtpChallenge(null);
     onClearError();
   };
 
@@ -121,9 +131,58 @@ export function CreckerAuthModal({
         setLocalError('Please enter your full name to create an account.');
         return;
       }
-      await onEmailSignUp(fullName, email, password);
+      setOtpBusy(true);
+      try {
+        const challenge = await sendEmailOtp({
+          email: email.trim(),
+          brandName: storeBrandName || 'Crecker Studio',
+          purpose: 'signup',
+        });
+        setOtpChallenge(challenge);
+      } catch (err) {
+        setLocalError(err instanceof Error ? err.message : 'Unable to send OTP verification code.');
+      } finally {
+        setOtpBusy(false);
+      }
     } else {
       await onEmailSignIn(email, password);
+    }
+  };
+
+  const handleVerifySignupOtp = async (otp: string) => {
+    if (!otpChallenge) return;
+    setLocalError('');
+    onClearError();
+    setOtpBusy(true);
+    try {
+      await verifyEmailOtp({
+        email: email.trim(),
+        otp,
+        challengeToken: otpChallenge.challengeToken,
+      });
+      await onEmailSignUp(fullName, email, password);
+    } catch (err) {
+      setLocalError(err instanceof Error ? err.message : 'OTP verification failed.');
+    } finally {
+      setOtpBusy(false);
+    }
+  };
+
+  const handleResendSignupOtp = async () => {
+    setLocalError('');
+    onClearError();
+    setOtpResending(true);
+    try {
+      const challenge = await sendEmailOtp({
+        email: email.trim(),
+        brandName: storeBrandName || 'Crecker Studio',
+        purpose: 'signup',
+      });
+      setOtpChallenge(challenge);
+    } catch (err) {
+      setLocalError(err instanceof Error ? err.message : 'Could not resend verification OTP.');
+    } finally {
+      setOtpResending(false);
     }
   };
 
@@ -143,6 +202,14 @@ export function CreckerAuthModal({
     } finally {
       setSigningOut(false);
     }
+  };
+
+  const handleClose = () => {
+    setOtpChallenge(null);
+    setLocalError('');
+    setResetSent(false);
+    onClearError();
+    onClose();
   };
 
   const displayedError = localError || authError;
@@ -191,7 +258,7 @@ export function CreckerAuthModal({
               </div>
               <button
                 type="button"
-                onClick={onClose}
+                onClick={handleClose}
                 aria-label="Close Crecker Studio sign in"
                 className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-[#64686E] hover:bg-[#F6F5F1] hover:text-[#121417] cursor-pointer"
               >
@@ -341,114 +408,138 @@ export function CreckerAuthModal({
                     <span className="flex-1 h-px bg-[#ECEAE4]" />
                   </div>
 
-                  {/* Email / Password Form */}
-                  <form onSubmit={handleSubmit} className="space-y-2.5">
-                    {authMode === 'signup' && (
+                  {/* Email / Password Form OR 6-Digit OTP Verification */}
+                  {authMode === 'signup' && otpChallenge ? (
+                    <EmailOtpPanel
+                      email={email}
+                      challenge={otpChallenge}
+                      verifying={otpBusy || signingIn}
+                      resending={otpResending}
+                      error={displayedError}
+                      submitLabel="Verify OTP & Create Account"
+                      onVerify={handleVerifySignupOtp}
+                      onResend={handleResendSignupOtp}
+                      onBack={() => {
+                        setOtpChallenge(null);
+                        setLocalError('');
+                        onClearError();
+                      }}
+                      onClearError={() => {
+                        setLocalError('');
+                        onClearError();
+                      }}
+                    />
+                  ) : (
+                    <form onSubmit={handleSubmit} className="space-y-2.5">
+                      {authMode === 'signup' && (
+                        <div>
+                          <label className="block text-[11px] font-medium text-slate-700 mb-1">
+                            Full Name
+                          </label>
+                          <div className="relative">
+                            <UserIcon className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                            <input
+                              type="text"
+                              required
+                              autoComplete="name"
+                              value={fullName}
+                              onChange={(e) => setFullName(e.target.value)}
+                              placeholder="Alex Mercer"
+                              className="w-full min-h-[40px] pl-9 pr-3 py-2 text-sm border border-[#E4E2DC] rounded-xl bg-[#FAF9F6] focus:bg-white focus:border-[#0D1016] focus:outline-none"
+                            />
+                          </div>
+                        </div>
+                      )}
+
                       <div>
                         <label className="block text-[11px] font-medium text-slate-700 mb-1">
-                          Full Name
+                          Email Address
                         </label>
                         <div className="relative">
-                          <UserIcon className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                          <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                           <input
-                            type="text"
+                            type="email"
                             required
-                            autoComplete="name"
-                            value={fullName}
-                            onChange={(e) => setFullName(e.target.value)}
-                            placeholder="Alex Mercer"
+                            autoComplete="email"
+                            value={email}
+                            onChange={(e) => setEmail(e.target.value)}
+                            placeholder="you@example.com"
                             className="w-full min-h-[40px] pl-9 pr-3 py-2 text-sm border border-[#E4E2DC] rounded-xl bg-[#FAF9F6] focus:bg-white focus:border-[#0D1016] focus:outline-none"
                           />
                         </div>
                       </div>
-                    )}
 
-                    <div>
-                      <label className="block text-[11px] font-medium text-slate-700 mb-1">
-                        Email Address
-                      </label>
-                      <div className="relative">
-                        <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                        <input
-                          type="email"
-                          required
-                          autoComplete="email"
-                          value={email}
-                          onChange={(e) => setEmail(e.target.value)}
-                          placeholder="you@example.com"
-                          className="w-full min-h-[40px] pl-9 pr-3 py-2 text-sm border border-[#E4E2DC] rounded-xl bg-[#FAF9F6] focus:bg-white focus:border-[#0D1016] focus:outline-none"
-                        />
-                      </div>
-                    </div>
-
-                    <div>
-                      <div className="flex items-center justify-between mb-1">
-                        <label className="text-[11px] font-medium text-slate-700">
-                          Password
-                        </label>
-                        {authMode === 'signin' && (
+                      <div>
+                        <div className="flex items-center justify-between mb-1">
+                          <label className="text-[11px] font-medium text-slate-700">
+                            Password
+                          </label>
+                          {authMode === 'signin' && (
+                            <button
+                              type="button"
+                              onClick={handleForgotPassword}
+                              disabled={signingIn}
+                              className="text-[11px] font-medium text-[#52565C] hover:text-[#121417] hover:underline cursor-pointer"
+                            >
+                              Forgot password?
+                            </button>
+                          )}
+                        </div>
+                        <div className="relative">
+                          <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                          <input
+                            type={showPassword ? 'text' : 'password'}
+                            required
+                            minLength={6}
+                            autoComplete={authMode === 'signup' ? 'new-password' : 'current-password'}
+                            value={password}
+                            onChange={(e) => setPassword(e.target.value)}
+                            placeholder={authMode === 'signup' ? 'At least 6 characters' : 'Enter password'}
+                            className="w-full min-h-[40px] pl-9 pr-10 py-2 text-sm border border-[#E4E2DC] rounded-xl bg-[#FAF9F6] focus:bg-white focus:border-[#0D1016] focus:outline-none"
+                          />
                           <button
                             type="button"
-                            onClick={handleForgotPassword}
-                            disabled={signingIn}
-                            className="text-[11px] font-medium text-[#52565C] hover:text-[#121417] hover:underline cursor-pointer"
+                            onClick={() => setShowPassword((s) => !s)}
+                            aria-label={showPassword ? 'Hide password' : 'Show password'}
+                            className="w-8 h-8 absolute right-1 top-1/2 -translate-y-1/2 flex items-center justify-center text-slate-400 hover:text-slate-700 cursor-pointer"
                           >
-                            Forgot password?
+                            {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                           </button>
-                        )}
+                        </div>
                       </div>
-                      <div className="relative">
-                        <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                        <input
-                          type={showPassword ? 'text' : 'password'}
-                          required
-                          minLength={6}
-                          autoComplete={authMode === 'signup' ? 'new-password' : 'current-password'}
-                          value={password}
-                          onChange={(e) => setPassword(e.target.value)}
-                          placeholder={authMode === 'signup' ? 'At least 6 characters' : 'Enter password'}
-                          className="w-full min-h-[40px] pl-9 pr-10 py-2 text-sm border border-[#E4E2DC] rounded-xl bg-[#FAF9F6] focus:bg-white focus:border-[#0D1016] focus:outline-none"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => setShowPassword((s) => !s)}
-                          aria-label={showPassword ? 'Hide password' : 'Show password'}
-                          className="w-8 h-8 absolute right-1 top-1/2 -translate-y-1/2 flex items-center justify-center text-slate-400 hover:text-slate-700 cursor-pointer"
-                        >
-                          {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                        </button>
-                      </div>
-                    </div>
 
-                    {displayedError && (
-                      <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-xl px-3 py-2 leading-relaxed">
-                        {displayedError}
-                      </p>
-                    )}
+                      {displayedError && (
+                        <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-xl px-3 py-2 leading-relaxed">
+                          {displayedError}
+                        </p>
+                      )}
 
-                    {resetSent && (
-                      <p className="text-xs text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2 leading-relaxed">
-                        Password reset link sent to {email.trim()}.
-                      </p>
-                    )}
+                      {resetSent && (
+                        <p className="text-xs text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2 leading-relaxed">
+                          Password reset link sent to {email.trim()}.
+                        </p>
+                      )}
 
-                    <button
-                      type="submit"
-                      disabled={signingIn}
-                      className="group w-full min-h-[42px] inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-[#0D1016] rounded-xl hover:bg-[#1C222E] disabled:opacity-60 transition-all cursor-pointer"
-                    >
-                      <span>
-                        {signingIn
-                          ? authMode === 'signup'
-                            ? 'Creating Crecker Studio account...'
-                            : 'Signing in...'
-                          : authMode === 'signup'
-                            ? 'Create Account & Continue'
-                            : 'Sign In & Continue'}
-                      </span>
-                      <ArrowRight className="w-4 h-4 transition-transform duration-200 group-hover:translate-x-0.5" />
-                    </button>
-                  </form>
+                      <button
+                        type="submit"
+                        disabled={signingIn || otpBusy}
+                        className="group w-full min-h-[42px] inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-[#0D1016] rounded-xl hover:bg-[#1C222E] disabled:opacity-60 transition-all cursor-pointer"
+                      >
+                        <span>
+                          {otpBusy
+                            ? 'Sending verification OTP...'
+                            : signingIn
+                              ? authMode === 'signup'
+                                ? 'Creating Crecker Studio account...'
+                                : 'Signing in...'
+                              : authMode === 'signup'
+                                ? 'Send Verification OTP'
+                                : 'Sign In & Continue'}
+                        </span>
+                        <ArrowRight className="w-4 h-4 transition-transform duration-200 group-hover:translate-x-0.5" />
+                      </button>
+                    </form>
+                  )}
 
                   <div className="pt-2 border-t border-[#ECEAE4] flex items-center justify-center gap-1.5 text-[11px] text-[#64686E]">
                     <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />

@@ -18,6 +18,7 @@ import {
   subscribeToOwnerStores,
   syncMerchantGoogleEmail,
 } from './lib/firestoreService';
+import { markEmailOtpVerified } from './lib/emailOtpClient';
 import { ActiveSuspension, MerchantProfile, StoreData } from './types/commerce';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { LandingAuthView } from './components/LandingAuthView';
@@ -328,6 +329,7 @@ function AppContent({ introDone }: { introDone: boolean }) {
       if (fullName.trim()) {
         await updateProfile(cred.user, { displayName: fullName.trim() });
       }
+      markEmailOtpVerified(cred.user.uid, email.trim());
     } catch (err) {
       setAuthError(mapFirebaseAuthError(err));
     } finally {

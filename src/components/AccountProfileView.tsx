@@ -22,6 +22,14 @@ import { MerchantProfile, StoreData } from '../types/commerce';
 import { getTimestampMillis } from '../lib/firestoreService';
 import { CURRENCY_OPTIONS } from '../lib/storePresets';
 import { BrandMark } from './BrandMark';
+import {
+  isEmailOtpVerifiedLocally,
+  markEmailOtpVerified,
+  sendEmailOtp,
+  SendEmailOtpResponse,
+  verifyEmailOtp,
+} from '../lib/emailOtpClient';
+import { EmailOtpPanel } from './EmailOtpPanel';
 
 interface AccountProfileViewProps {
   merchant: MerchantProfile;
@@ -77,6 +85,11 @@ export function AccountProfileView({
   onOpenStoreAdmin,
 }: AccountProfileViewProps) {
   const [copiedKey, setCopiedKey] = useState<'email' | 'uid' | null>(null);
+  const [otpChallenge, setOtpChallenge] = useState<SendEmailOtpResponse | null>(null);
+  const [otpSending, setOtpSending] = useState(false);
+  const [otpVerifying, setOtpVerifying] = useState(false);
+  const [otpError, setOtpError] = useState('');
+  const [otpVerifiedNow, setOtpVerifiedNow] = useState(false);
 
   const registrationMs = resolveRegistrationMs(merchant, user);
   const updatedMs = getTimestampMillis(merchant.updatedAt);
@@ -86,7 +99,15 @@ export function AccountProfileView({
 
   const currencyMeta = CURRENCY_OPTIONS.find((c) => c.code === merchant.defaultCurrency);
   const primaryAuthEmail = merchant.googleEmail || user.email || merchant.businessEmail;
+  const verificationTargetEmail = (user.email || primaryAuthEmail || '').trim();
   const signInMethod = resolveSignInProvider(user);
+  const providerId = user.providerData?.[0]?.providerId || '';
+  const isEmailVerified = Boolean(
+    user.emailVerified ||
+      otpVerifiedNow ||
+      isEmailOtpVerifiedLocally(user.uid, verificationTargetEmail) ||
+      (providerId && providerId !== 'password')
+  );
 
   const initials = (merchant.ownerName || 'CR')
     .trim()
@@ -105,6 +126,44 @@ export function AccountProfileView({
       setTimeout(() => setCopiedKey(null), 1800);
     } catch {
       // Clipboard may be unavailable in restricted contexts
+    }
+  };
+
+  const handleStartEmailOtp = async () => {
+    if (!verificationTargetEmail) return;
+    setOtpError('');
+    setOtpSending(true);
+    try {
+      const challenge = await sendEmailOtp({
+        email: verificationTargetEmail,
+        brandName: 'Crecker Studio',
+        purpose: 'verify_email',
+      });
+      setOtpChallenge(challenge);
+    } catch (err) {
+      setOtpError(err instanceof Error ? err.message : 'Unable to send OTP verification code.');
+    } finally {
+      setOtpSending(false);
+    }
+  };
+
+  const handleConfirmEmailOtp = async (otp: string) => {
+    if (!otpChallenge || !verificationTargetEmail) return;
+    setOtpError('');
+    setOtpVerifying(true);
+    try {
+      await verifyEmailOtp({
+        email: verificationTargetEmail,
+        otp,
+        challengeToken: otpChallenge.challengeToken,
+      });
+      markEmailOtpVerified(user.uid, verificationTargetEmail);
+      setOtpVerifiedNow(true);
+      setOtpChallenge(null);
+    } catch (err) {
+      setOtpError(err instanceof Error ? err.message : 'OTP verification failed.');
+    } finally {
+      setOtpVerifying(false);
     }
   };
 
@@ -282,14 +341,68 @@ export function AccountProfileView({
               )}
             </div>
 
-            <div className="rounded-xl bg-[#FAF9F6] border border-[#ECEAE3] p-3.5">
-              <dt className="flex items-center gap-1.5 text-[11px] font-medium text-[#64686E]">
-                <ShieldCheck className="w-3.5 h-3.5 text-[#7B7F86]" />
-                <span>Sign-In Account Email</span>
-              </dt>
-              <dd className="text-sm font-semibold text-[#121417] mt-1 break-all">
-                {primaryAuthEmail || 'Not available'}
-              </dd>
+            <div className="rounded-xl bg-[#FAF9F6] border border-[#ECEAE3] p-3.5 space-y-3">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <dt className="flex items-center gap-1.5 text-[11px] font-medium text-[#64686E]">
+                    <ShieldCheck className="w-3.5 h-3.5 text-[#7B7F86]" />
+                    <span>Sign-In Account Email</span>
+                  </dt>
+                  <dd className="text-sm font-semibold text-[#121417] mt-1 break-all">
+                    {primaryAuthEmail || 'Not available'}
+                  </dd>
+                </div>
+
+                {verificationTargetEmail && (
+                  <div className="flex items-center gap-2 shrink-0">
+                    {isEmailVerified ? (
+                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/12 border border-emerald-500/25 text-emerald-700 text-[11px] font-semibold">
+                        <Check className="w-3 h-3" />
+                        <span>OTP Verified</span>
+                      </span>
+                    ) : (
+                      !otpChallenge && (
+                        <button
+                          type="button"
+                          onClick={() => void handleStartEmailOtp()}
+                          disabled={otpSending}
+                          className="min-h-[32px] px-3 py-1 rounded-lg bg-[#0D1016] text-white hover:bg-[#1C222E] disabled:opacity-60 text-[11px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <Mail className="w-3 h-3 text-amber-300" />
+                          <span>{otpSending ? 'Sending OTP...' : 'Verify via OTP'}</span>
+                        </button>
+                      )
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {!otpChallenge && otpError && (
+                <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-xl px-3 py-2 leading-relaxed">
+                  {otpError}
+                </p>
+              )}
+
+              {otpChallenge && !isEmailVerified && (
+                <div className="pt-2 border-t border-[#E6E3DA]">
+                  <EmailOtpPanel
+                    email={verificationTargetEmail}
+                    challenge={otpChallenge}
+                    verifying={otpVerifying}
+                    resending={otpSending}
+                    error={otpError}
+                    submitLabel="Confirm Email OTP"
+                    backLabel="Cancel"
+                    onVerify={handleConfirmEmailOtp}
+                    onResend={handleStartEmailOtp}
+                    onBack={() => {
+                      setOtpChallenge(null);
+                      setOtpError('');
+                    }}
+                    onClearError={() => setOtpError('')}
+                  />
+                </div>
+              )}
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">

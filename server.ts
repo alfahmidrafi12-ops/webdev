@@ -8,6 +8,7 @@ import ownerAccessHandler from './api/owner-access.ts';
 import courierCheckHandler from './api/courier-check.ts';
 import generateStoreHandler from './api/generate-store.ts';
 import enhanceProductHandler from './api/enhance-product.ts';
+import emailOtpHandler from './api/email-otp.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -36,6 +37,10 @@ async function startServer() {
 
   app.all('/api/enhance-product', (req, res) => {
     void enhanceProductHandler(req, res);
+  });
+
+  app.all('/api/email-otp', (req, res) => {
+    void emailOtpHandler(req, res);
   });
 
   app.get('/api/public-host-status', async (req, res) => {
